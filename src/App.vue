@@ -1,0 +1,310 @@
+<template>
+  <header class="toolbar">
+    <span class="brand">JSON 工具</span>
+    <div class="btn-group">
+      <button class="btn primary" id="btnValidate" @click="onValidate">校验</button>
+      <button class="btn" id="btnFormat" @click="doFormat">格式化</button>
+      <button class="btn" id="btnCompress" @click="doCompress">压缩</button>
+      <button class="btn" id="btnEscape" @click="doEscape">转义</button>
+      <button class="btn" id="btnUnescape" @click="doUnescape">去转义</button>
+      <button class="btn" id="btnExample" @click="doExample">示例</button>
+      <button class="btn" id="btnClear" @click="onClear">清空</button>
+      <button class="btn" id="btnCopy" @click="copyResult">复制结果</button>
+      <button class="btn" id="btnDownload" @click="doDownload">下载</button>
+      <button class="btn" id="btnUpload" @click="onUpload">上传</button>
+      <input type="file" id="fileInput" ref="fileInputEl" accept=".json,application/json,.txt" style="display:none" @change="onFileChange" />
+      <button class="btn" id="btnTheme" @click="toggleTheme">{{ state.themeBtnLabel }}</button>
+    </div>
+    <div class="ctrl-group">
+      <label>缩进
+        <select id="indentSelect" v-model="state.indent" @change="onIndentChange">
+          <option value="2">2 空格</option>
+          <option value="4">4 空格</option>
+          <option value="tab">Tab</option>
+        </select>
+      </label>
+      <label class="switch"><input type="checkbox" id="urlToggle" v-model="state.urlToggle" @change="onUrlToggle" /><span class="slider"></span>URL可点击跳转</label>
+      <label class="switch"><input type="checkbox" id="quoteKeysToggle" v-model="state.quoteKeys" @change="onQuoteKeysToggle" /><span class="slider"></span>给key加引号</label>
+    </div>
+  </header>
+
+  <main class="split">
+    <section class="pane input-pane" ref="inputPaneEl">
+      <div class="pane-head">
+        <button class="mini-btn" id="btnHistory" ref="btnHistoryEl" @click="toggleHistory">📜 历史</button>
+        <select id="historyRetention" v-model="historyState.retention" title="历史保留时间" style="font-size:12px;" @change="onRetentionChange">
+          <option value="0">不记录</option>
+          <option value="3600">1小时</option>
+          <option value="86400">24小时</option>
+          <option value="604800">7天</option>
+          <option value="2592000">30天</option>
+        </select>
+        <span style="margin-left:8px;">输入编辑器</span>
+        <span class="spacer"></span>
+        <button class="mini-btn" id="btnCopyInput" @click="copyInput">复制输入</button>
+      </div>
+      <HistoryPanel ref="historyPanelEl" />
+      <JsonEditor
+        ref="editorEl"
+        v-model="state.inputText"
+        :error-info="state.errorInfo"
+        :indent="state.indent"
+        :theme="state.theme"
+      />
+    </section>
+
+    <div class="divider" ref="dividerEl" :class="{ dragging: dragging }" @mousedown.prevent="onDividerDown">
+      <div class="divider-grip"></div>
+    </div>
+
+    <section class="pane output-pane" ref="outputPaneEl">
+      <div class="tabs">
+        <button
+          v-for="tb in tabs"
+          :key="tb.name"
+          class="tab"
+          :class="{ active: state.activeTab === tb.name }"
+          @click="switchTab(tb.name)"
+        >{{ tb.label }}</button>
+      </div>
+      <div class="tab-panels">
+        <FormattedPanel />
+        <TreePanel />
+        <ValidationPanel />
+        <JsonPathPanel />
+        <DiffPanel />
+        <ToolboxPanel />
+        <HelpPanel />
+      </div>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <span id="statusValid" :class="state.valid">{{ state.statusMsg }}</span>
+    <span class="spacer"></span>
+    <span id="statusStats">{{ state.statsText }}</span>
+  </footer>
+
+  <ContextMenu />
+  <ToastMsg />
+  <ConfirmModal />
+</template>
+
+<script lang="ts">
+import { defineComponent, ref, onMounted, onBeforeUnmount, watch } from 'vue'
+import JsonEditor from './components/JsonEditor.vue'
+import HistoryPanel from './components/HistoryPanel.vue'
+import FormattedPanel from './components/FormattedPanel.vue'
+import TreePanel from './components/TreePanel.vue'
+import ValidationPanel from './components/ValidationPanel.vue'
+import JsonPathPanel from './components/JsonPathPanel.vue'
+import DiffPanel from './components/DiffPanel.vue'
+import ToolboxPanel from './components/ToolboxPanel.vue'
+import HelpPanel from './components/HelpPanel.vue'
+import ContextMenu from './components/ContextMenu.vue'
+import ToastMsg from './components/ToastMsg.vue'
+import ConfirmModal from './components/ConfirmModal.vue'
+import {
+  state,
+  historyState,
+  validateJSON,
+  switchTab,
+  doFormat,
+  doCompress,
+  doEscape,
+  doUnescape,
+  doExample,
+  doClear,
+  copyResult,
+  copyInput,
+  doDownload,
+  handleFileSelect,
+  toggleTheme,
+  onIndentChange,
+  initStore,
+  historySaveCheck,
+  refreshHistoryList,
+  onRetentionChange
+} from './store'
+import { hideContextMenu } from './ui'
+import { debounce } from './utils'
+
+export default defineComponent({
+  name: 'App',
+  components: {
+    JsonEditor,
+    HistoryPanel,
+    FormattedPanel,
+    TreePanel,
+    ValidationPanel,
+    JsonPathPanel,
+    DiffPanel,
+    ToolboxPanel,
+    HelpPanel,
+    ContextMenu,
+    ToastMsg,
+    ConfirmModal
+  },
+  setup() {
+    const tabs = [
+      { name: 'formatted', label: '格式化文本' },
+      { name: 'tree', label: '树形视图' },
+      { name: 'validation', label: '校验信息' },
+      { name: 'jsonpath', label: 'JSONPath' },
+      { name: 'diff', label: 'Diff对比' },
+      { name: 'toolbox', label: '工具箱' },
+      { name: 'help', label: '使用说明' }
+    ]
+
+    const fileInputEl = ref<HTMLInputElement | null>(null)
+    const inputPaneEl = ref<HTMLElement | null>(null)
+    const outputPaneEl = ref<HTMLElement | null>(null)
+    const dividerEl = ref<HTMLElement | null>(null)
+    const btnHistoryEl = ref<HTMLElement | null>(null)
+    const historyPanelEl = ref<InstanceType<typeof HistoryPanel> | null>(null)
+    const editorEl = ref<InstanceType<typeof JsonEditor> | null>(null)
+    const dragging = ref(false)
+
+    const onValidate = () => {
+      validateJSON()
+      switchTab('validation')
+    }
+
+    const onClear = async () => {
+      await doClear()
+      editorEl.value?.focus()
+    }
+
+    const onUpload = () => {
+      fileInputEl.value?.click()
+    }
+
+    const onFileChange = (e: Event) => {
+      const target = e.target as HTMLInputElement
+      handleFileSelect(target.files && target.files[0] ? target.files[0] : null)
+      target.value = ''
+    }
+
+    const onUrlToggle = () => { /* 响应式自动重渲染格式化文本与树 */ }
+    const onQuoteKeysToggle = () => {
+      validateJSON()
+    }
+
+    const toggleHistory = () => {
+      historyState.show = !historyState.show
+      refreshHistoryList()
+    }
+
+    /* ---------- 编辑器输入联动（防抖校验 + 防抖存历史） ---------- */
+    const debouncedValidate = debounce(validateJSON, 300)
+    const debouncedHistory = debounce(historySaveCheck, 1000)
+    watch(
+      () => state.inputText,
+      () => {
+        debouncedValidate()
+        debouncedHistory()
+      }
+    )
+
+    /* ---------- 分隔条拖拽 ---------- */
+    let onDocMouseMove: ((e: MouseEvent) => void) | null = null
+    let onDocMouseUp: (() => void) | null = null
+
+    function onDividerDown(): void {
+      dragging.value = true
+      document.body.style.cursor = 'col-resize'
+      onDocMouseMove = (e: MouseEvent) => {
+        if (!dragging.value || !inputPaneEl.value || !outputPaneEl.value) return
+        const splitEl = document.querySelector('.split') as HTMLElement | null
+        if (!splitEl) return
+        const rect = splitEl.getBoundingClientRect()
+        let x = e.clientX - rect.left
+        const w = rect.width
+        const minW = 200
+        if (x < minW) x = minW
+        if (x > w - minW) x = w - minW
+        const pct = (x / w) * 100
+        inputPaneEl.value.style.flex = '0 0 ' + pct + '%'
+        outputPaneEl.value.style.flex = '1 1 ' + (100 - pct) + '%'
+        editorEl.value?.requestMeasure()
+      }
+      onDocMouseUp = () => {
+        if (dragging.value) {
+          dragging.value = false
+          document.body.style.cursor = ''
+          editorEl.value?.requestMeasure()
+        }
+      }
+      document.addEventListener('mousemove', onDocMouseMove)
+      document.addEventListener('mouseup', onDocMouseUp)
+    }
+
+    /* ---------- 全局点击：隐藏右键菜单 / 关闭历史面板 ---------- */
+    const onDocClick = (e: MouseEvent) => {
+      hideContextMenu()
+      if (historyState.show) {
+        const target = e.target as Node
+        const panelHost = historyPanelEl.value?.$el as Node | null
+        const btn = btnHistoryEl.value
+        if (panelHost && !panelHost.contains(target) && btn && !btn.contains(target)) {
+          historyState.show = false
+        }
+      }
+    }
+
+    const onDocContextMenu = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null
+      if (!target || !target.closest('.tree-row')) {
+        hideContextMenu()
+      }
+    }
+
+    onMounted(() => {
+      document.addEventListener('click', onDocClick)
+      document.addEventListener('contextmenu', onDocContextMenu)
+      initStore()
+    })
+
+    onBeforeUnmount(() => {
+      document.removeEventListener('click', onDocClick)
+      document.removeEventListener('contextmenu', onDocContextMenu)
+      if (onDocMouseMove) document.removeEventListener('mousemove', onDocMouseMove)
+      if (onDocMouseUp) document.removeEventListener('mouseup', onDocMouseUp)
+    })
+
+    return {
+      state,
+      historyState,
+      tabs,
+      fileInputEl,
+      inputPaneEl,
+      outputPaneEl,
+      dividerEl,
+      btnHistoryEl,
+      historyPanelEl,
+      editorEl,
+      dragging,
+      onValidate,
+      doFormat,
+      doCompress,
+      doEscape,
+      doUnescape,
+      doExample,
+      onClear,
+      copyResult,
+      copyInput,
+      doDownload,
+      onUpload,
+      onFileChange,
+      toggleTheme,
+      onIndentChange,
+      onUrlToggle,
+      onQuoteKeysToggle,
+      toggleHistory,
+      onRetentionChange,
+      onDividerDown,
+      switchTab
+    }
+  }
+})
+</script>
