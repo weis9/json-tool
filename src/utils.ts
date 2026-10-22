@@ -141,6 +141,54 @@ export function parseErrorInfo(e: { message?: string; location?: { offset?: numb
   return { message, line, col, pos }
 }
 
+export function posToLineCol(text: string, pos: number): { line: number; col: number } {
+  let line = 1
+  let col = 1
+  const limit = Math.min(pos, text.length)
+  for (let i = 0; i < limit; i++) {
+    if (text[i] === '\n') { line++; col = 1 } else col++
+  }
+  return { line, col }
+}
+
+export function locateFromJsonlintReason(reason: string, text: string): number {
+  const tm = /Unexpected token '((?:[^'\\]|\\.)*)'/.exec(reason)
+  const token = tm ? tm[1] : null
+  if (!token) return -1
+  let ctx: string | null = null
+  let fromStart = false
+  let m = /\.\.\."([\s\S]*)"\.\.\. is not valid JSON$/.exec(reason)
+  if (m) ctx = m[1]
+  else if ((m = /\.\.\."([\s\S]*)" is not valid JSON$/.exec(reason))) ctx = m[1]
+  else if ((m = /^Unexpected token '(?:[^'\\]|\\.)*', "([\s\S]*)" is not valid JSON$/.exec(reason))) {
+    ctx = m[1]
+    fromStart = true
+  }
+  if (!ctx) return -1
+  let base = -1
+  if (fromStart) {
+    const probe = ctx.slice(0, Math.min(ctx.length, 16))
+    if (text.startsWith(probe)) base = 0
+  } else {
+    base = text.indexOf(ctx)
+  }
+  if (base < 0) {
+    const normText = text.replace(/\r?\n/g, ' ')
+    const normCtx = ctx.replace(/\r?\n/g, ' ')
+    const ni = normText.indexOf(normCtx)
+    if (ni >= 0) {
+      let count = 0
+      let oi = 0
+      for (; oi < text.length && count < ni; oi++) count++
+      base = oi
+    }
+  }
+  if (base < 0) return -1
+  const inner = ctx.indexOf(token)
+  if (inner < 0) return -1
+  return base + inner
+}
+
 export function computeStats(obj: unknown): { objects: number; arrays: number; pairs: number; arrayElements: number } {
   let objects = 0
   let arrays = 0

@@ -12,7 +12,9 @@ import {
   deleteByPath,
   parseErrorInfo,
   computeStats,
-  currentIndentStr
+  currentIndentStr,
+  posToLineCol,
+  locateFromJsonlintReason
 } from '../src/utils'
 
 describe('escapeHtml', () => {
@@ -164,5 +166,71 @@ describe('currentIndentStr', () => {
     expect(currentIndentStr('2')).toBe('  ')
     expect(currentIndentStr('4')).toBe('    ')
     expect(currentIndentStr('tab')).toBe('\t')
+  })
+})
+
+describe('locateFromJsonlintReason（无position错误的上下文定位）', () => {
+  const userInput = [
+    '[',
+    '  [',
+    '    1,',
+    '    2,',
+    '    3',
+    '  ],',
+    '  [',
+    '    4,',
+    '    5,',
+    '    6',
+    '  ],，',
+    '  [',
+    '    7,',
+    '    8,',
+    '    9',
+    '  ]',
+    ']'
+  ].join('\n')
+
+  it('全角逗号定位到第11行第5列', () => {
+    const reason = "Unexpected token '，', ...\"    6\n  ],，\n  [\n    \"... is not valid JSON"
+    const pos = locateFromJsonlintReason(reason, userInput)
+    expect(pos).toBe(59)
+    const lc = posToLineCol(userInput, pos)
+    expect(lc.line).toBe(11)
+    expect(lc.col).toBe(5)
+  })
+  it('短输入 {"a":} 定位到第1行第6列', () => {
+    const reason = "Unexpected token '}', \"{\"a\":}\" is not valid JSON"
+    const pos = locateFromJsonlintReason(reason, '{"a":}')
+    expect(pos).toBe(5)
+    const lc = posToLineCol('{"a":}', pos)
+    expect(lc.line).toBe(1)
+    expect(lc.col).toBe(6)
+  })
+  it('尾部上下文格式定位', () => {
+    const text = '{\n  "a": 1,\n  "b": \n}'
+    const reason = "Unexpected token '}', ...\",\n  \"b\": \n}\" is not valid JSON"
+    const pos = locateFromJsonlintReason(reason, text)
+    expect(pos).toBe(20)
+    const lc = posToLineCol(text, pos)
+    expect(lc.line).toBe(4)
+    expect(lc.col).toBe(1)
+  })
+  it('不匹配的 reason 返回 -1', () => {
+    expect(locateFromJsonlintReason('some other error', '{"a":1}')).toBe(-1)
+    expect(locateFromJsonlintReason('', '')).toBe(-1)
+  })
+  it('上下文在原文中不存在时返回 -1', () => {
+    const reason = "Unexpected token 'x', ...\"zzz-not-exist\"... is not valid JSON"
+    expect(locateFromJsonlintReason(reason, '{"a":1}')).toBe(-1)
+  })
+})
+
+describe('posToLineCol', () => {
+  it('行列换算', () => {
+    const text = 'ab\ncd\nef'
+    expect(posToLineCol(text, 0)).toEqual({ line: 1, col: 1 })
+    expect(posToLineCol(text, 3)).toEqual({ line: 2, col: 1 })
+    expect(posToLineCol(text, 7)).toEqual({ line: 3, col: 2 })
+    expect(posToLineCol(text, 100)).toEqual({ line: 3, col: 3 })
   })
 })

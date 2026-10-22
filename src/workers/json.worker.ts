@@ -4,7 +4,7 @@ import Ajv from 'ajv'
 import { JSONPath } from 'jsonpath-plus'
 import Differ from 'json-diff-kit/dist/differ'
 import type { WorkerRequest, WorkerResponse, Stats, PathSeg, JSONType } from '../types'
-import { quoteKeys, computeStats, parseErrorInfo } from '../utils'
+import { quoteKeys, computeStats, parseErrorInfo, posToLineCol, locateFromJsonlintReason } from '../utils'
 
 function getType(v: unknown): JSONType {
   if (v === null) return 'null'
@@ -21,10 +21,16 @@ function parseText(text: string, quoteKeysEnabled: boolean): { ok: true; data: a
     const data = jsonlintParse(toParse)
     return { ok: true, data }
   } catch (e: any) {
-    const rawMsg = String(e?.message || e)
-    const lines = rawMsg.split('\n')
-    const lastLine = lines.length > 1 ? lines[lines.length - 1].trim() : rawMsg
-    return { ok: false, error: parseErrorInfo({ message: lastLine }, toParse) }
+    const reason = typeof e?.reason === 'string' && e.reason ? e.reason : String(e?.message || e)
+    const info = parseErrorInfo({ message: reason }, toParse)
+    if (info.pos < 0) {
+      const pos = locateFromJsonlintReason(reason, toParse)
+      if (pos >= 0) {
+        const lc = posToLineCol(toParse, pos)
+        return { ok: false, error: { message: reason, line: lc.line, col: lc.col, pos } }
+      }
+    }
+    return { ok: false, error: info }
   }
 }
 
