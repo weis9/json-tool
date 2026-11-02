@@ -51,13 +51,15 @@ export default defineComponent({
     modelValue: { type: String, required: true },
     errorInfo: { type: Object as PropType<ParseErrorInfo | null>, default: null },
     indent: { type: String, default: '2' },
-    theme: { type: String, default: 'dark' }
+    theme: { type: String, default: 'dark' },
+    showLineNumbers: { type: Boolean, default: true }
   },
   emits: ['update:modelValue'],
   setup(props, { emit }) {
     const editorHost = ref<HTMLElement | null>(null)
     let view: EditorView | null = null
     const indentComp = new Compartment()
+    const lineNumComp = new Compartment()
     const themeComp = new Compartment()
 
     function indentFacetValue(indent: string): string {
@@ -67,7 +69,7 @@ export default defineComponent({
 
     function buildExtensions() {
       return [
-        lineNumbers(),
+        lineNumComp.of(props.showLineNumbers ? lineNumbers() : []),
         history(),
         keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
         json(),
@@ -158,6 +160,14 @@ export default defineComponent({
       (val) => {
         if (!view) return
         view.dispatch({ effects: themeComp.reconfigure(EditorView.theme({}, { dark: val === 'dark' })) })
+      }
+    )
+
+    watch(
+      () => props.showLineNumbers,
+      (val) => {
+        if (!view) return
+        view.dispatch({ effects: lineNumComp.reconfigure(val ? lineNumbers() : []) })
       }
     )
 

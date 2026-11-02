@@ -5,6 +5,8 @@
       <button class="btn primary" id="btnValidate" @click="onValidate">校验</button>
       <button class="btn" id="btnFormat" @click="doFormat">格式化</button>
       <button class="btn" id="btnCompress" @click="doCompress">压缩</button>
+      <button class="btn" id="btnCnToUnicode" @click="doCnToUnicode">中文转Unicode</button>
+      <button class="btn" id="btnUnicodeToCn" @click="doUnicodeToCn">Unicode转中文</button>
       <button class="btn" id="btnEscape" @click="doEscape">转义</button>
       <button class="btn" id="btnUnescape" @click="doUnescape">去转义</button>
       <button class="btn" id="btnExample" @click="doExample">示例</button>
@@ -42,6 +44,7 @@
         <span style="margin-left:8px;">输入编辑器</span>
         <span class="spacer"></span>
         <button class="mini-btn" id="btnCopyInput" @click="copyInput">复制输入</button>
+        <label class="switch" style="font-size:12px;"><input type="checkbox" v-model="state.showEditorLineNumbers" /><span class="slider"></span>行号</label>
       </div>
       <HistoryPanel ref="historyPanelEl" />
       <JsonEditor
@@ -50,6 +53,7 @@
         :error-info="state.errorInfo"
         :indent="state.indent"
         :theme="state.theme"
+        :show-line-numbers="state.showEditorLineNumbers"
       />
     </section>
 
@@ -111,6 +115,8 @@ import {
   switchTab,
   doFormat,
   doCompress,
+  doCnToUnicode,
+  doUnicodeToCn,
   doEscape,
   doUnescape,
   doExample,
@@ -287,6 +293,8 @@ export default defineComponent({
       onValidate,
       doFormat,
       doCompress,
+      doCnToUnicode,
+      doUnicodeToCn,
       doEscape,
       doUnescape,
       doExample,

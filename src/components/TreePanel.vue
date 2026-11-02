@@ -15,8 +15,7 @@
           class="tree-row"
           :class="{ 'search-match': searchMatchIds.has(item.id) }"
           :style="{ paddingLeft: item.depth * 22 + 'px' }"
-          :title="'路径: ' + item.id + '  (单击复制路径)'"
-          @click="onRowClick(item)"
+          :title="'路径: ' + item.id"
           @contextmenu.prevent="onRowContext($event, item)"
         >
           <span class="tree-toggle" @click.stop="toggleNode(item)">{{ toggleSymbol(item) }}</span>
@@ -64,7 +63,7 @@
               @dblclick.stop="startEditValue(item)"
             >{{ valueText(item) }}</span>
           </template>
-          <span class="type-badge" :class="'type-' + item.type">{{ item.type }}</span>
+          <span class="type-badge" :class="'type-' + item.type" title="单击复制JSONPath" @click.stop="onBadgeClick(item)">{{ item.type }}</span>
         </div>
       </template>
     </VirtualTree>
@@ -253,7 +252,7 @@ export default defineComponent({
       return linkify(String(item.value), state.urlToggle)
     }
 
-    async function onRowClick(item: TreeFlatNode): Promise<void> {
+    async function onBadgeClick(item: TreeFlatNode): Promise<void> {
       await copyText(item.id)
       toast('已复制')
     }
@@ -267,6 +266,15 @@ export default defineComponent({
           toast('已复制')
         }
       })
+      if (item.key !== null && item.key !== undefined) {
+        items.push({
+          label: '复制键',
+          action: async () => {
+            await copyText(String(item.key))
+            toast('已复制')
+          }
+        })
+      }
       items.push({
         label: '复制值(JSON)',
         action: async () => {
@@ -351,7 +359,7 @@ export default defineComponent({
       keyDisplay,
       valueText,
       linkifiedString,
-      onRowClick,
+      onBadgeClick,
       onRowContext,
       isEditingKey,
       isEditingValue,

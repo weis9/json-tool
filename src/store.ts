@@ -24,6 +24,8 @@ export interface AppState {
   treeSearchCount: number
   wasValid: boolean
   themeBtnLabel: string
+  showEditorLineNumbers: boolean
+  showFormattedLineNumbers: boolean
 }
 
 export const state = reactive<AppState>({
@@ -44,7 +46,9 @@ export const state = reactive<AppState>({
   treeSearch: '',
   treeSearchCount: 0,
   wasValid: false,
-  themeBtnLabel: '🌙 主题'
+  themeBtnLabel: '🌙 主题',
+  showEditorLineNumbers: true,
+  showFormattedLineNumbers: true
 })
 
 export const currentData = shallowRef<unknown>(null)
@@ -136,6 +140,29 @@ export async function doCompress(): Promise<void> {
   }
 }
 
+
+/* ---------- 中文 <-> Unicode 转换 ---------- */
+export function doCnToUnicode(): void {
+  const text = state.inputText
+  if (!text) { toast('请先输入内容'); return }
+  const result = text.replace(/[\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef]/g, (char) =>
+    '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0')
+  )
+  setInputText(result)
+  validateJSON()
+  toast('已转换为 Unicode')
+}
+
+export function doUnicodeToCn(): void {
+  const text = state.inputText
+  if (!text) { toast('请先输入内容'); return }
+  const result = text.replace(/\\u([0-9a-fA-F]{4})/g, (_, code) =>
+    String.fromCharCode(parseInt(code, 16))
+  )
+  setInputText(result)
+  validateJSON()
+  toast('已转换为中文')
+}
 export function doEscape(): void {
   const r = JSON.stringify(state.inputText)
   state.formattedText = r

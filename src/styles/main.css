@@ -3,12 +3,12 @@
   --bg:#ffffff; --fg:#1f2328; --pane-bg:#f6f8fa; --pane-head-bg:#eaeef2;
   --border:#d0d7de; --border-soft:#e1e4e8;
   --accent:#2563eb; --accent-soft:#dbeafe;
-  --tok-key:#0550ae; --tok-string:#0a3069; --tok-number:#0550ae;
-  --tok-boolean:#953800; --tok-null:#6e7781; --tok-punct:#6e7781;
+  --tok-key:#0052cc; --tok-string:#067d17; --tok-number:#b01a1a;
+  --tok-boolean:#8b2bb2; --tok-null:#6a737d; --tok-punct:#586069;
   --error:#d1242f; --error-bg:#ffebe9; --success:#1a7f37; --success-bg:#dafbe1;
   --warn:#9a6700; --warn-bg:#fff8c5;
   --gutter-fg:#8c959f; --select-bg:#b6d4fe;
-  --url-link:#0969da; --url-link-hover:#0550ae;
+  --url-link:#0066cc; --url-link-hover:#004499;
   --badge-bg:#eaeef2; --btn-bg:#f6f8fa; --btn-hover:#eaeef2;
   --input-bg:#ffffff; --shadow:rgba(0,0,0,.08);
   --diff-add:#1a7f37; --diff-add-bg:#dafbe1; --diff-del:#d1242f; --diff-del-bg:#ffebe9; --diff-mod:#9a6700; --diff-mod-bg:#fff8c5;
@@ -77,6 +77,7 @@ select{background:var(--btn-bg);color:var(--fg);border:1px solid var(--border);b
 .pane-head{display:flex;align-items:center;gap:8px;padding:6px 12px;background:var(--pane-head-bg);border-bottom:1px solid var(--border);font-size:13px;font-weight:600;flex:0 0 auto;}
 .pane-head .spacer{margin-left:auto;}
 .mini-btn{background:transparent;border:1px solid var(--border);border-radius:5px;padding:3px 8px;color:var(--fg);font-size:12px;}
+.mini-btn:disabled{opacity:.4;cursor:default;}
 .mini-btn:hover{background:var(--btn-hover);}
 /* ===================== 编辑器（CodeMirror 6） ===================== */
 .editor{flex:1 1 auto;display:flex;min-height:0;background:var(--input-bg);position:relative;}
@@ -104,14 +105,27 @@ select{background:var(--btn-bg);color:var(--fg);border:1px solid var(--border);b
 /* 格式化输出 */
 .formatted-toolbar{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--border-soft);flex:0 0 auto;}
 .formatted-toolbar input{flex:1 1 auto;max-width:280px;}
-#formattedOutput{flex:1 1 auto;margin:0;padding:10px 12px;white-space:pre-wrap;word-break:break-all;overflow-x:hidden;overflow-y:auto;line-height:20px;font-family:var(--mono);font-size:13px;background:var(--input-bg);}
+#formattedOutput{flex:1 1 auto;margin:0;padding:10px 12px;white-space:pre;overflow-x:auto;overflow-y:auto;line-height:20px;font-family:var(--mono);font-size:13px;background:var(--input-bg);}
+.url-link{color:var(--url-link);text-decoration:underline;cursor:pointer;border-radius:2px;}
+.url-link:hover{color:var(--url-link-hover);text-decoration:underline;background:var(--accent-soft);}
+.tok-key{color:var(--tok-key);font-weight:600;}
+.tok-string{color:var(--tok-string);}
+.tok-number{color:var(--tok-number);}
+.tok-boolean{color:var(--tok-boolean);}
+.tok-null{color:var(--tok-null);}
+.tok-punct{color:var(--tok-punct);}
+/* 行号样式 */
+.fmt-line{display:block;line-height:20px;margin:0;padding:0;}
+.fmt-line-num{display:inline-block;min-width:40px;text-align:right;padding-right:10px;color:var(--gutter-fg);user-select:none;flex:0 0 auto;}
 /* 树形视图 */
 .tree-toolbar{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--border-soft);flex:0 0 auto;flex-wrap:wrap;}
 .tree-toolbar input{flex:1 1 auto;max-width:240px;}
-#treeView{flex:1 1 auto;overflow:auto;overflow-x:hidden;padding:6px 10px;font-size:13px;white-space:pre-wrap;word-break:break-all;position:relative;}
+#treeView{flex:1 1 auto;overflow:auto;overflow-x:auto;padding:6px 10px;font-size:13px;white-space:pre;position:relative;}
 .tree-node{margin-left:18px;}
-.tree-row{display:flex;align-items:flex-start;gap:4px;padding:1px 4px;border-radius:4px;cursor:pointer;white-space:pre-wrap;word-break:break-all;line-height:22px;}
+.tree-row{display:flex;align-items:flex-start;gap:4px;padding:1px 4px;border-radius:4px;cursor:pointer;white-space:pre;line-height:22px;overflow-x:auto;}
 .tree-row:hover{background:var(--btn-hover);}
+mark{background:var(--mark-bg);color:inherit;border-radius:2px;padding:0 1px;}
+mark.current{background:var(--accent);color:#fff;border-radius:2px;}
 .tree-row.search-match{background:var(--mark-bg);}
 .tree-toggle{display:inline-block;width:14px;text-align:center;color:var(--gutter-fg);cursor:pointer;flex:0 0 auto;}
 .tree-key{color:var(--tok-key);font-weight:600;}
