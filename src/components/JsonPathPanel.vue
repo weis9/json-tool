@@ -18,7 +18,7 @@
 import { defineComponent, ref } from 'vue'
 import { state, currentData } from '../store'
 import { callWorker } from '../composables/useJsonWorker'
-import { renderHighlightedJSON, currentIndentStr } from '../utils'
+import { renderHighlightedJSON, currentIndentStr, escapeHtml, linkify } from '../utils'
 import { toast } from '../ui'
 
 export default defineComponent({
@@ -26,6 +26,17 @@ export default defineComponent({
   setup() {
     const expr = ref('')
     const resultHtml = ref('输入表达式后点击查询')
+
+    /* 格式化单个结果：标量直接显示，对象/数组用 JSON 高亮 */
+    function formatResult(val: any): string {
+      if (val === null) return '<span class="tok-null">null</span>'
+      if (typeof val === 'string') return '<span class="tok-string">' + linkify(val, state.urlToggle) + '</span>'
+      if (typeof val === 'number') return '<span class="tok-number">' + escapeHtml(val) + '</span>'
+      if (typeof val === 'boolean') return '<span class="tok-boolean">' + val + '</span>'
+      /* 对象或数组 */
+      const text = JSON.stringify(val, null, currentIndentStr(state.indent))
+      return renderHighlightedJSON(text, state.urlToggle, state.quoteKeys)
+    }
 
     async function runQuery(): Promise<void> {
       if (currentData.value === null || currentData.value === undefined) {
@@ -40,10 +51,18 @@ export default defineComponent({
       try {
         const res = await callWorker<any>('jsonpath', { data: currentData.value, expr: e })
         if (res.ok) {
-          const text = JSON.stringify(res.results, null, currentIndentStr(state.indent))
-          resultHtml.value =
-            '<span class="tok-punct">// 共匹配 ' + res.results.length + ' 项</span>\n' +
-            renderHighlightedJSON(text, state.urlToggle, state.quoteKeys)
+          const results = res.results
+          let html = '<span class="tok-punct">// 共匹配 ' + results.length + ' 项</span>\n'
+          if (results.length === 1) {
+            html += formatResult(results[0])
+          } else if (results.length > 1) {
+            for (let i = 0; i < results.length; i++) {
+              html += '<span class="tok-punct">// [' + i + ']</span>\n'
+              html += formatResult(results[i])
+              if (i < results.length - 1) html += '\n'
+            }
+          }
+          resultHtml.value = html
         } else {
           resultHtml.value = '查询出错: ' + (res.error?.message || '未知错误')
         }

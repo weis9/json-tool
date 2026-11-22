@@ -1,19 +1,19 @@
 <template>
   <header class="toolbar">
     <span class="brand">JSON 工具</span>
-    <div class="btn-group">
-      <button class="btn primary" id="btnValidate" @click="onValidate">校验</button>
+        <div class="btn-group">
+      <button class="btn" id="btnExample" @click="doExample">示例</button>
+      <button class="btn" id="btnClear" @click="onClear">清空</button>
+      <button class="btn primary" id="btnValidate" @click="onValidate">解析</button>
+      <button class="btn" id="btnCopy" @click="copyResult">复制结果</button>
+      <button class="btn" id="btnUpload" @click="onUpload">上传</button>
+      <button class="btn" id="btnDownload" @click="doDownload">下载</button>
       <button class="btn" id="btnFormat" @click="doFormat">格式化</button>
       <button class="btn" id="btnCompress" @click="doCompress">压缩</button>
       <button class="btn" id="btnCnToUnicode" @click="doCnToUnicode">中文转Unicode</button>
       <button class="btn" id="btnUnicodeToCn" @click="doUnicodeToCn">Unicode转中文</button>
       <button class="btn" id="btnEscape" @click="doEscape">转义</button>
       <button class="btn" id="btnUnescape" @click="doUnescape">去转义</button>
-      <button class="btn" id="btnExample" @click="doExample">示例</button>
-      <button class="btn" id="btnClear" @click="onClear">清空</button>
-      <button class="btn" id="btnCopy" @click="copyResult">复制结果</button>
-      <button class="btn" id="btnDownload" @click="doDownload">下载</button>
-      <button class="btn" id="btnUpload" @click="onUpload">上传</button>
       <input type="file" id="fileInput" ref="fileInputEl" accept=".json,application/json,.txt" style="display:none" @change="onFileChange" />
       <button class="btn" id="btnTheme" @click="toggleTheme">{{ state.themeBtnLabel }}</button>
     </div>
@@ -132,7 +132,8 @@ import {
   refreshHistoryList,
   onRetentionChange
 } from './store'
-import { hideContextMenu } from './ui'
+import { hideContextMenu, toast } from './ui'
+import { disposeWorker } from './composables/useJsonWorker'
 import { debounce } from './utils'
 
 export default defineComponent({
@@ -171,9 +172,14 @@ export default defineComponent({
     const editorEl = ref<InstanceType<typeof JsonEditor> | null>(null)
     const dragging = ref(false)
 
-    const onValidate = () => {
-      validateJSON()
-      switchTab('validation')
+    const onValidate = async () => {
+      await validateJSON()
+      if (state.valid === 'ok') {
+        switchTab('tree')
+        toast('解析成功')
+      } else if (state.valid === 'err') {
+        switchTab('validation')
+      }
     }
 
     const onClear = async () => {
@@ -265,15 +271,58 @@ export default defineComponent({
       }
     }
 
+    /* ---------- 键盘快捷键 ---------- */
+    const onDocKeyDown = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey
+      if (!mod) return
+      const key = e.key.toLowerCase()
+      if (key === 'enter') {
+        e.preventDefault()
+        onValidate()
+      } else if (key === 's') {
+        e.preventDefault()
+        doDownload()
+      } else if (key === 'f' && e.shiftKey) {
+        e.preventDefault()
+        doFormat()
+      } else if (key === 'i') {
+        e.preventDefault()
+        doCompress()
+      } else if (key === 'k') {
+        e.preventDefault()
+        onClear()
+      }
+    }
+
+    /* ---------- 拖拽上传文件 ---------- */
+    const onDocDragOver = (e: DragEvent) => {
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'copy'
+      }
+    }
+    const onDocDrop = (e: DragEvent) => {
+      if (!e.dataTransfer || !e.dataTransfer.files || e.dataTransfer.files.length === 0) return
+      e.preventDefault()
+      handleFileSelect(e.dataTransfer.files[0])
+    }
+
     onMounted(() => {
       document.addEventListener('click', onDocClick)
       document.addEventListener('contextmenu', onDocContextMenu)
+      document.addEventListener('keydown', onDocKeyDown)
+      document.addEventListener('dragover', onDocDragOver)
+      document.addEventListener('drop', onDocDrop)
       initStore()
     })
 
     onBeforeUnmount(() => {
+      disposeWorker()
       document.removeEventListener('click', onDocClick)
       document.removeEventListener('contextmenu', onDocContextMenu)
+      document.removeEventListener('keydown', onDocKeyDown)
+      document.removeEventListener('dragover', onDocDragOver)
+      document.removeEventListener('drop', onDocDrop)
       if (onDocMouseMove) document.removeEventListener('mousemove', onDocMouseMove)
       if (onDocMouseUp) document.removeEventListener('mouseup', onDocMouseUp)
     })

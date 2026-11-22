@@ -21,7 +21,7 @@ describe('escapeHtml', () => {
   it('转义特殊字符', () => {
     expect(escapeHtml('<b>')).toBe('&lt;b&gt;')
     expect(escapeHtml('a&b')).toBe('a&amp;b')
-    expect(escapeHtml('a"b')).toBe('a"b')
+    expect(escapeHtml('a"b')).toBe('a&quot;b')
   })
 })
 
@@ -63,7 +63,7 @@ describe('linkify', () => {
 describe('renderHighlightedJSON', () => {
   it('键名高亮', () => {
     const html = renderHighlightedJSON('{"a":1}', false, true)
-    expect(html).toContain('<span class="tok-key">"a"</span>')
+    expect(html).toContain('<span class="tok-key">&quot;a&quot;</span>')
     expect(html).toContain('<span class="tok-number">1</span>')
   })
   it('quoteKeys=false 去掉键引号', () => {

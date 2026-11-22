@@ -15,7 +15,7 @@
 <script lang="ts">
 import { defineComponent, ref, computed, watch, nextTick } from 'vue'
 import { state, copyFormatted } from '../store'
-import { escapeHtml, escapeRegex, renderHighlightedJSON } from '../utils'
+import { escapeHtml, escapeRegex, renderHighlightedJSON, debounce } from '../utils'
 
 export default defineComponent({
   name: 'FormattedPanel',
@@ -55,7 +55,7 @@ export default defineComponent({
     function markSearchInElement(el: HTMLElement, query: string): number {
       if (!query) return 0
       const re = new RegExp(escapeRegex(query), 'gi')
-      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode(node) { const p = node.parentElement; return (p && p.classList.contains("fmt-line-num")) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT } })
       const nodes: Text[] = []
       while (walker.nextNode()) nodes.push(walker.currentNode as Text)
       let count = 0
@@ -110,7 +110,7 @@ export default defineComponent({
       highlightCurrent()
     }
 
-    watch([renderedHtml, searchInput], () => {
+    function doSearch(): void {
       const q = searchInput.value.trim()
       nextTick(() => {
         if (outputEl.value) {
@@ -126,7 +126,11 @@ export default defineComponent({
           }
         }
       })
-    })
+    }
+    /* renderedHtml 变化时立即搜索（内容更新），searchInput 变化时防抖 */
+    watch(renderedHtml, () => doSearch())
+    const debouncedSearch = debounce(doSearch, 200)
+    watch(searchInput, () => debouncedSearch())
 
     return { state, searchInput, outputEl, renderedHtml, countText, matchCount, prevMatch, nextMatch, copyFormatted }
   }

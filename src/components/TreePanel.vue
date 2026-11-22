@@ -5,6 +5,8 @@
       <button class="mini-btn" id="btnCollapseAll" @click="collapseAll">全部折叠</button>
       <input type="text" id="treeSearch" placeholder="搜索树节点..." class="mini-btn" style="padding:5px 8px;" v-model="searchInput" />
       <span id="treeSearchCount" style="color:var(--gutter-fg);font-size:12px;">{{ countText }}</span>
+      <button class="mini-btn" @click="prevMatch" :disabled="matchIds.length === 0">↑</button>
+      <button class="mini-btn" @click="nextMatch" :disabled="matchIds.length === 0">↓</button>
     </div>
     <div v-if="currentData === null || currentData === undefined" id="treeView">
       <div class="empty">无数据，请输入合法 JSON</div>
@@ -13,7 +15,7 @@
       <template #default="{ item }">
         <div
           class="tree-row"
-          :class="{ 'search-match': searchMatchIds.has(item.id) }"
+          :class="{ 'search-match': searchMatchIds.has(item.id), 'current-match': currentMatchId === item.id }"
           :style="{ paddingLeft: item.depth * 22 + 'px' }"
           :title="'路径: ' + item.id"
           @contextmenu.prevent="onRowContext($event, item)"
@@ -71,11 +73,11 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, ref, computed, watch, reactive } from 'vue'
+import { defineComponent, ref, computed, watch, reactive, nextTick } from 'vue'
 import VirtualTree from './VirtualTree.vue'
 import { state, currentData, treeEditKey, treeEditValue, treeAddChild, treeDeleteNode } from '../store'
 import type { PathSeg, TreeFlatNode } from '../types'
-import { getType, pathToStr, linkify, currentIndentStr, copyText } from '../utils'
+import { getType, pathToStr, linkify, currentIndentStr, copyText, debounce } from '../utils'
 import { toast, showContextMenu } from '../ui'
 
 export default defineComponent({
@@ -93,10 +95,17 @@ export default defineComponent({
     const searchInput = ref('')
     const expandedMap = reactive(new Map<string, boolean>())
     const searchMatchIds = reactive(new Set<string>())
+    const matchIds = ref<string[]>([])
+    const currentMatchIndex = ref(0)
     const editingId = ref<string | null>(null)
     const editingField = ref<'key' | 'value'>('key')
     const editingText = ref('')
     const vtEl = ref<InstanceType<typeof VirtualTree> | null>(null)
+
+    const currentMatchId = computed(() => {
+      if (matchIds.value.length === 0) return ''
+      return matchIds.value[currentMatchIndex.value] || ''
+    })
 
     function isExpanded(id: string): boolean {
       return expandedMap.has(id) ? (expandedMap.get(id) as boolean) : true
@@ -161,12 +170,29 @@ export default defineComponent({
     watch(currentData, () => {
       expandedMap.clear()
       searchMatchIds.clear()
+      matchIds.value = []
     })
 
-    const countText = computed(() => (state.treeSearchCount ? '匹配 ' + state.treeSearchCount + ' 项' : ''))
+    const countText = computed(() => {
+      if (!matchIds.value.length) return ''
+      return (currentMatchIndex.value + 1) + '/' + matchIds.value.length
+    })
 
-    watch(searchInput, (query) => {
+    /* 构建搜索文本：只包含 key + value，不包含 {3}/[5] 数量徽章和 type */
+    function nodeSearchText(node: TreeFlatNode): string {
+      let text = ''
+      if (node.key !== null && node.key !== undefined) {
+        text += String(node.key)
+      }
+      if (!node.expandable) {
+        text += ' ' + String(node.value)
+      }
+      return text
+    }
+
+    function doTreeSearch(query: string): void {
       searchMatchIds.clear()
+      matchIds.value = []
       if (!query) {
         state.treeSearchCount = 0
         return
@@ -177,22 +203,54 @@ export default defineComponent({
       }
       const lower = query.toLowerCase()
       const all = flatten(currentData.value, true)
-      let count = 0
+      const matched: string[] = []
       for (const node of all) {
-        if (node.displayText.toLowerCase().indexOf(lower) >= 0) {
+        const searchText = nodeSearchText(node)
+        if (searchText.toLowerCase().indexOf(lower) >= 0) {
           searchMatchIds.add(node.id)
-          count++
+          matched.push(node.id)
+          /* 自动展开父节点 */
           for (let i = 1; i < node.path.length; i++) {
             expandedMap.set(pathToStr(node.path.slice(0, i)), true)
           }
         }
       }
-      state.treeSearchCount = count
-      vtEl.value?.scrollToTop()
-      if (count > 0) {
-        vtEl.value?.scrollToItem((it: TreeFlatNode) => searchMatchIds.has(it.id))
+      matchIds.value = matched
+      state.treeSearchCount = matched.length
+      if (matched.length > 0) {
+        currentMatchIndex.value = 0
+        /* 等待 flatNodes 重算后滚动到第一个匹配项 */
+        nextTick(() => {
+          vtEl.value?.scrollToItem((it: TreeFlatNode) => it.id === matchIds.value[0])
+        })
       }
+    }
+    const debouncedTreeSearch = debounce(doTreeSearch, 200)
+    watch(searchInput, (query) => {
+      if (!query) { doTreeSearch(''); return }
+      debouncedTreeSearch(query)
     })
+
+    function scrollToCurrentMatch(): void {
+      const id = currentMatchId.value
+      if (id) {
+        nextTick(() => {
+          vtEl.value?.scrollToItem((it: TreeFlatNode) => it.id === id)
+        })
+      }
+    }
+
+    function nextMatch(): void {
+      if (matchIds.value.length === 0) return
+      currentMatchIndex.value = (currentMatchIndex.value + 1) % matchIds.value.length
+      scrollToCurrentMatch()
+    }
+
+    function prevMatch(): void {
+      if (matchIds.value.length === 0) return
+      currentMatchIndex.value = (currentMatchIndex.value - 1 + matchIds.value.length) % matchIds.value.length
+      scrollToCurrentMatch()
+    }
 
     function estimateRowHeight(item: TreeFlatNode, contentWidth: number): number {
       const text = item.displayText
@@ -348,6 +406,8 @@ export default defineComponent({
       searchInput,
       countText,
       searchMatchIds,
+      matchIds,
+      currentMatchId,
       editingText,
       vtEl,
       estimateRowHeight,
@@ -367,7 +427,9 @@ export default defineComponent({
       startEditValue,
       commitKey,
       commitValue,
-      cancelEdit
+      cancelEdit,
+      nextMatch,
+      prevMatch
     }
   }
 })

@@ -95,9 +95,6 @@ export async function validateJSON(): Promise<void> {
     setStatus('err', '✗ ' + res.error.message + ' (第 ' + res.error.line + ' 行, 第 ' + res.error.col + ' 列)')
     state.formattedText = ''
     state.formattedPlain = false
-    if (state.wasValid) {
-      switchTab('validation')
-    }
     state.wasValid = false
   }
 }
@@ -173,14 +170,8 @@ export function doEscape(): void {
 
 export function doUnescape(): void {
   try {
-    let r: string
-    try {
-      const parsed = JSON.parse(state.inputText)
-      r = typeof parsed !== 'string' ? JSON.stringify(parsed, null, currentIndentStr(state.indent)) : parsed
-    } catch (e) {
-      const parsed = JSON.parse(state.inputText)
-      r = typeof parsed !== 'string' ? JSON.stringify(parsed, null, currentIndentStr(state.indent)) : parsed
-    }
+    const parsed = JSON.parse(state.inputText)
+    const r = typeof parsed !== 'string' ? JSON.stringify(parsed, null, currentIndentStr(state.indent)) : parsed
     state.formattedText = r
     state.formattedPlain = true
     switchTab('formatted')
@@ -191,7 +182,6 @@ export function doUnescape(): void {
 }
 
 export function doExample(): void {
-  setInputText(EXAMPLE_JSON)
   validateJSON()
   switchTab('tree')
   toast('已填充示例')
@@ -203,6 +193,10 @@ export function doClear(): Promise<void> {
 }
 
 export async function copyResult(): Promise<void> {
+  if (!state.inputText.trim()) {
+    toast('没有内容可复制')
+    return
+  }
   if (currentData.value === null || currentData.value === undefined) {
     await copyText(state.inputText)
     toast('已复制')
@@ -223,6 +217,10 @@ export async function copyFormatted(): Promise<void> {
 }
 
 export function doDownload(): void {
+  if (!state.inputText.trim()) {
+    toast('没有内容可下载')
+    return
+  }
   let content = state.inputText
   try {
     if (currentData.value !== null && currentData.value !== undefined) {
@@ -438,9 +436,6 @@ export function initStore(): void {
     saveHistory(cleaned)
   } catch (e) { /* ignore */ }
   refreshHistoryList()
-  setInputText(EXAMPLE_JSON)
-  validateJSON()
-  switchTab('tree')
 }
 
 /* ---------- 派生 ---------- */

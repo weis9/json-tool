@@ -5,6 +5,8 @@ export function escapeHtml(s: unknown): string {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
 }
 
 export function escapeRegex(s: string): string {
@@ -70,7 +72,7 @@ export function renderHighlightedJSON(text: string, linkUrls: boolean, quoteKeys
       while (j < n && /[0-9.eE+\-]/.test(text[j])) j++
       html += '<span class="tok-number">' + escapeHtml(text.slice(i, j)) + '</span>'
       i = j
-    } else if (text.substr(i, 4) === 'true') { html += '<span class="tok-boolean">true</span>'; i += 4 } else if (text.substr(i, 5) === 'false') { html += '<span class="tok-boolean">false</span>'; i += 5 } else if (text.substr(i, 4) === 'null') { html += '<span class="tok-null">null</span>'; i += 4 } else { html += escapeHtml(c); i++ }
+    } else if (text.substring(i, i + 4) === 'true') { html += '<span class="tok-boolean">true</span>'; i += 4 } else if (text.substring(i, i + 5) === 'false') { html += '<span class="tok-boolean">false</span>'; i += 5 } else if (text.substring(i, i + 4) === 'null') { html += '<span class="tok-null">null</span>'; i += 4 } else { html += escapeHtml(c); i++ }
   }
   return html
 }
@@ -194,14 +196,22 @@ export function computeStats(obj: unknown): { objects: number; arrays: number; p
   let arrays = 0
   let pairs = 0
   let arrayElements = 0
-    ; (function walk(v: unknown) {
-      if (v === null) return
-      if (Array.isArray(v)) { arrays++; arrayElements += v.length; v.forEach(walk) } else if (typeof v === 'object') {
-        objects++
-        pairs += Object.keys(v as object).length
-        for (const k in v) walk((v as any)[k])
-      }
-    })(obj)
+  /* 迭代式遍历，避免深层嵌套 JSON 栈溢出 */
+  const stack: unknown[] = [obj]
+  while (stack.length) {
+    const v = stack.pop()
+    if (v === null) continue
+    if (Array.isArray(v)) {
+      arrays++
+      arrayElements += v.length
+      for (let i = 0; i < v.length; i++) stack.push(v[i])
+    } else if (typeof v === 'object') {
+      objects++
+      const keys = Object.keys(v as object)
+      pairs += keys.length
+      for (let i = 0; i < keys.length; i++) stack.push((v as any)[keys[i]])
+    }
+  }
   return { objects, arrays, pairs, arrayElements }
 }
 
