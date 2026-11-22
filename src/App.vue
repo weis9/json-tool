@@ -174,7 +174,13 @@ export default defineComponent({
     const dragging = ref(false)
 
     /* ---------- 编辑器输入联动（防抖校验 + 防抖存历史） ---------- */
-    const debouncedValidate = debounce(validateJSON, 300)
+    /* 编辑器修改时：校验失败跳校验页，成功不跳转（保持当前页） */
+    const debouncedValidate = debounce(async () => {
+      await validateJSON()
+      if (state.valid === 'err') {
+        switchTab('validation')
+      }
+    }, 300)
     const debouncedHistory = debounce(historySaveCheck, 1000)
 
     const onValidate = async () => {

@@ -31,14 +31,14 @@
               @keydown.enter.prevent="commitKey(item)"
               @keydown.esc.prevent="cancelEdit"
             />
-            <span v-else class="tree-key" title="双击编辑键名" @dblclick.stop="startEditKey(item)">{{ keyDisplay(item) }}</span>
+            <span v-else class="tree-key" title="双击编辑键名" @dblclick.stop="startEditKey(item)" v-html="keyDisplayHtml(item)"></span>
           </template>
           <template v-else-if="item.depth === 0">
             <span class="tree-root-label">$</span>
           </template>
           <span v-if="item.key !== null && item.key !== undefined || item.depth === 0">: </span>
           <template v-if="isExpandable(item)">
-            <span class="tree-value" :class="'type-' + item.type">{{ valueText(item) }}</span>
+            <span class="tree-value" :class="'type-' + item.type" v-html="valueDisplayHtml(item)"></span>
           </template>
           <template v-else>
             <input
@@ -55,7 +55,7 @@
               class="tree-value type-string"
               title="双击编辑值"
               @dblclick.stop="startEditValue(item)"
-              v-html="'&quot;' + linkifiedString(item) + '&quot;'"
+              v-html="stringValueHtml(item)"
             ></span>
             <span
               v-else
@@ -63,7 +63,8 @@
               :class="'type-' + item.type"
               title="双击编辑值"
               @dblclick.stop="startEditValue(item)"
-            >{{ valueText(item) }}</span>
+              v-html="valueDisplayHtml(item)"
+            ></span>
           </template>
           <span class="type-badge" :class="'type-' + item.type" title="单击复制JSONPath" @click.stop="onBadgeClick(item)">{{ item.type }}</span>
         </div>
@@ -77,7 +78,7 @@ import { defineComponent, ref, computed, watch, reactive, nextTick } from 'vue'
 import VirtualTree from './VirtualTree.vue'
 import { state, currentData, treeEditKey, treeEditValue, treeAddChild, treeDeleteNode } from '../store'
 import type { PathSeg, TreeFlatNode } from '../types'
-import { getType, pathToStr, linkify, currentIndentStr, copyText, debounce, escapeRegex } from '../utils'
+import { getType, pathToStr, linkify, currentIndentStr, copyText, debounce, escapeRegex, escapeHtml } from '../utils'
 import { toast, showContextMenu } from '../ui'
 
 export default defineComponent({
@@ -222,85 +223,16 @@ export default defineComponent({
         /* 等待 flatNodes 重算后滚动到第一个匹配项并标记 */
         nextTick(() => {
           vtEl.value?.scrollToItem((it: TreeFlatNode) => it.id === matchIds.value[0])
-          nextTick(() => markTreeSearchInDOM())
         })
-      } else {
-        nextTick(() => markTreeSearchInDOM())
       }
     }
 
-    /* DOM 标记搜索：在可见的匹配行中用 <mark> 包裹匹配文本，当前匹配加 current 类 */
-    function markTreeSearchInDOM(): void {
-      const container = document.getElementById('treeView')
-      if (!container) return
-      /* 清除旧标记 */
-      container.querySelectorAll('mark').forEach((m) => {
-        const text = document.createTextNode(m.textContent || '')
-        m.parentNode?.replaceChild(text, m)
-      })
-      container.normalize()
-
-      const query = searchInput.value.trim()
-      if (!query || matchIds.value.length === 0) return
-
-      const re = new RegExp(escapeRegex(query), 'gi')
-      const curId = currentMatchId.value
-
-      /* 遍历可见的匹配行 */
-      const rows = container.querySelectorAll('.tree-row')
-      rows.forEach((row) => {
-        const el = row as HTMLElement
-        const rowId = el.title.replace('路径: ', '')
-        const isMatch = searchMatchIds.has(rowId)
-        if (!isMatch) return
-        const isCurrent = rowId === curId
-
-        const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT, {
-          acceptNode(node) {
-            const p = node.parentElement
-            if (!p) return NodeFilter.FILTER_REJECT
-            /* 跳过 type-badge、toggle、编辑输入框 */
-            if (p.classList.contains('type-badge') || p.classList.contains('tree-toggle') || p.classList.contains('tree-edit-input')) {
-              return NodeFilter.FILTER_REJECT
-            }
-            return NodeFilter.FILTER_ACCEPT
-          }
-        })
-        const nodes: Text[] = []
-        while (walker.nextNode()) nodes.push(walker.currentNode as Text)
-        nodes.forEach((tn) => {
-          const text = tn.nodeValue || ''
-          re.lastIndex = 0
-          if (!re.test(text)) return
-          re.lastIndex = 0
-          const frag = document.createDocumentFragment()
-          let last = 0
-          let m: RegExpExecArray | null
-          while ((m = re.exec(text)) !== null) {
-            if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)))
-            const mark = document.createElement('mark')
-            mark.textContent = m[0]
-            if (isCurrent) mark.classList.add('current')
-            frag.appendChild(mark)
-            last = m.index + m[0].length
-          }
-          if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)))
-          tn.parentNode?.replaceChild(frag, tn)
-        })
-      })
-    }
-    const debouncedTreeSearch = debounce(doTreeSearch, 200)
-    watch(searchInput, (query) => {
-      if (!query) { doTreeSearch(''); return }
-      debouncedTreeSearch(query)
-    })
 
     function scrollToCurrentMatch(): void {
       const id = currentMatchId.value
       if (id) {
         nextTick(() => {
           vtEl.value?.scrollToItem((it: TreeFlatNode) => it.id === id)
-          nextTick(() => markTreeSearchInDOM())
         })
       }
     }
@@ -373,6 +305,44 @@ export default defineComponent({
 
     function linkifiedString(item: TreeFlatNode): string {
       return linkify(String(item.value), state.urlToggle)
+    }
+
+    /* 搜索标记：在文本中用 <mark> 包裹匹配内容，当前匹配加 current 类 */
+    function isCurrentRow(item: TreeFlatNode): boolean {
+      return currentMatchId.value === item.id
+    }
+
+    function highlightText(text: string, isCurrent: boolean): string {
+      const query = searchInput.value.trim()
+      const escaped = escapeHtml(text)
+      if (!query) return escaped
+      const re = new RegExp('(' + escapeRegex(query) + ')', 'gi')
+      const cls = isCurrent ? ' class="current"' : ''
+      return escaped.replace(re, '<mark' + cls + '>$1</mark>')
+    }
+
+    function keyDisplayHtml(item: TreeFlatNode): string {
+      const k = String(item.key)
+      const display = state.quoteKeys ? '"' + k + '"' : k
+      return highlightText(display, isCurrentRow(item))
+    }
+
+    function valueDisplayHtml(item: TreeFlatNode): string {
+      if (item.type === 'object') return escapeHtml('{' + item.childCount + '}')
+      if (item.type === 'array') return escapeHtml('[' + item.childCount + ']')
+      return highlightText(String(item.value), isCurrentRow(item))
+    }
+
+    function stringValueHtml(item: TreeFlatNode): string {
+      const linked = linkify(String(item.value), state.urlToggle)
+      const query = searchInput.value.trim()
+      if (!query) return '&quot;' + linked + '&quot;'
+      const isCurrent = isCurrentRow(item)
+      /* 在 linkified HTML 的文本部分中标记匹配 */
+      const re = new RegExp('(' + escapeRegex(query) + ')', 'gi')
+      const cls = isCurrent ? ' class="current"' : ''
+      /* 只在非标签部分替换，避免破坏 HTML 标签 */
+      return '&quot;' + linked.replace(re, '<mark' + cls + '>$1</mark>') + '&quot;'
     }
 
     async function onBadgeClick(item: TreeFlatNode): Promise<void> {
@@ -464,13 +434,6 @@ export default defineComponent({
       editingId.value = null
     }
 
-    /* 树重渲染后重新标记 */
-    watch(flatNodes, () => {
-      if (searchInput.value.trim() && matchIds.value.length > 0) {
-        nextTick(() => markTreeSearchInDOM())
-      }
-    })
-
     return {
       state,
       currentData,
@@ -489,7 +452,10 @@ export default defineComponent({
       toggleSymbol,
       isExpandable,
       keyDisplay,
+      keyDisplayHtml,
       valueText,
+      valueDisplayHtml,
+      stringValueHtml,
       linkifiedString,
       onBadgeClick,
       onRowContext,
