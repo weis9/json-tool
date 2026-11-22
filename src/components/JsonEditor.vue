@@ -54,7 +54,7 @@ export default defineComponent({
     theme: { type: String, default: 'dark' },
     showLineNumbers: { type: Boolean, default: true }
   },
-  emits: ['update:modelValue'],
+  emits: ['update:modelValue', 'paste'],
   setup(props, { emit }) {
     const editorHost = ref<HTMLElement | null>(null)
     let view: EditorView | null = null
@@ -113,9 +113,17 @@ export default defineComponent({
       })
       view = new EditorView({ state: startState, parent: editorHost.value })
       ;(window as any).__jsonEditorView = view
+      /* 监听粘贴事件，通知父组件 */
+      editorHost.value.addEventListener('paste', () => {
+        /* 延迟一帧让 CodeMirror 先处理粘贴内容 */
+        requestAnimationFrame(() => emit('paste'))
+      })
     })
 
     onBeforeUnmount(() => {
+      if (editorHost.value) {
+        editorHost.value.removeEventListener('paste', () => {})
+      }
       if (view) {
         view.destroy()
         view = null

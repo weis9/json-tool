@@ -54,6 +54,7 @@
         :indent="state.indent"
         :theme="state.theme"
         :show-line-numbers="state.showEditorLineNumbers"
+        @paste="onEditorPaste"
       />
     </section>
 
@@ -172,11 +173,27 @@ export default defineComponent({
     const editorEl = ref<InstanceType<typeof JsonEditor> | null>(null)
     const dragging = ref(false)
 
+    /* ---------- 编辑器输入联动（防抖校验 + 防抖存历史） ---------- */
+    const debouncedValidate = debounce(validateJSON, 300)
+    const debouncedHistory = debounce(historySaveCheck, 1000)
+
     const onValidate = async () => {
+      /* 取消可能挂起的防抖校验，避免 seq 竞争导致 state.valid 未更新 */
+      debouncedValidate.cancel()
       await validateJSON()
       if (state.valid === 'ok') {
         switchTab('tree')
         toast('解析成功')
+      } else if (state.valid === 'err') {
+        switchTab('validation')
+      }
+    }
+
+    const onEditorPaste = async () => {
+      /* 粘贴后校验，成功跳树形图，失败跳校验信息 */
+      await validateJSON()
+      if (state.valid === 'ok') {
+        switchTab('tree')
       } else if (state.valid === 'err') {
         switchTab('validation')
       }
@@ -207,9 +224,6 @@ export default defineComponent({
       refreshHistoryList()
     }
 
-    /* ---------- 编辑器输入联动（防抖校验 + 防抖存历史） ---------- */
-    const debouncedValidate = debounce(validateJSON, 300)
-    const debouncedHistory = debounce(historySaveCheck, 1000)
     watch(
       () => state.inputText,
       () => {
@@ -340,6 +354,7 @@ export default defineComponent({
       editorEl,
       dragging,
       onValidate,
+      onEditorPaste,
       doFormat,
       doCompress,
       doCnToUnicode,

@@ -182,6 +182,7 @@ export function doUnescape(): void {
 }
 
 export function doExample(): void {
+  setInputText(EXAMPLE_JSON)
   validateJSON()
   switchTab('tree')
   toast('已填充示例')
@@ -237,17 +238,23 @@ export function doDownload(): void {
   toast('已下载 data.json')
 }
 
-export function handleFileSelect(file: File | null): void {
+export async function handleFileSelect(file: File | null): Promise<void> {
   if (!file) return
   if (file.size > MAX_FILE_SIZE) {
     toast('文件过大 (>10MB)')
     return
   }
   const reader = new FileReader()
-  reader.onload = () => {
+  reader.onload = async () => {
     setInputText(String(reader.result || ''))
-    validateJSON()
-    toast('已加载: ' + file.name)
+    await validateJSON()
+    if (state.valid === 'ok') {
+      switchTab('tree')
+      toast('已加载: ' + file.name)
+    } else {
+      switchTab('validation')
+      toast('文件解析失败: ' + file.name)
+    }
   }
   reader.readAsText(file)
 }

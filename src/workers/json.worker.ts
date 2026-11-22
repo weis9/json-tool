@@ -99,26 +99,49 @@ function mergeJSON(a: any, b: any, deep: boolean): any {
   return result
 }
 
+const mockFieldNames = [
+  'id', 'name', 'title', 'value', 'type', 'status', 'count', 'price',
+  'description', 'active', 'enabled', 'visible', 'code', 'label',
+  'url', 'email', 'createdAt', 'updatedAt', 'category', 'tags',
+  'data', 'meta', 'info', 'message', 'error', 'result', 'total',
+  'page', 'size', 'sort', 'order', 'level', 'priority', 'score'
+]
+
+const mockStringSamples = [
+  'Hello World', '测试数据', '示例文本', 'admin', 'user@example.com',
+  'https://example.com', '2024-01-15', 'pending', 'active', 'completed',
+  '产品A', '服务名称', '备注信息', '订单编号', '操作成功'
+]
+
 function randomPrimitive(): unknown {
-  const r = Math.floor(Math.random() * 4)
-  if (r === 0) return 'str_' + Math.floor(Math.random() * 1000)
-  if (r === 1) return Math.floor(Math.random() * 1000)
+  const r = Math.floor(Math.random() * 5)
+  if (r === 0) return mockStringSamples[Math.floor(Math.random() * mockStringSamples.length)]
+  if (r === 1) return Math.floor(Math.random() * 10000)
   if (r === 2) return Math.random() < 0.5
-  return null
+  if (r === 3) return null
+  return parseFloat((Math.random() * 1000).toFixed(2))
 }
 
 function mockJSON(depth: number, arrayLen: number): any {
   if (depth <= 0) return randomPrimitive()
   const r = Math.random()
-  if (r < 0.35) return randomPrimitive()
+  if (r < 0.3) return randomPrimitive()
   if (r < 0.7) {
-    const n = 1 + Math.floor(Math.random() * 3)
+    const n = 1 + Math.floor(Math.random() * 4)
     const obj: Record<string, any> = {}
-    for (let i = 0; i < n; i++) obj['field_' + i] = mockJSON(depth - 1, arrayLen)
+    const usedNames = new Set<string>()
+    for (let i = 0; i < n; i++) {
+      let fieldName = mockFieldNames[Math.floor(Math.random() * mockFieldNames.length)]
+      /* 避免重复键名 */
+      if (usedNames.has(fieldName)) fieldName = fieldName + '_' + i
+      usedNames.add(fieldName)
+      obj[fieldName] = mockJSON(depth - 1, arrayLen)
+    }
     return obj
   }
   const arr: any[] = []
-  for (let j = 0; j < arrayLen; j++) arr.push(mockJSON(depth - 1, arrayLen))
+  const len = Math.max(1, arrayLen)
+  for (let j = 0; j < len; j++) arr.push(mockJSON(depth - 1, arrayLen))
   return arr
 }
 

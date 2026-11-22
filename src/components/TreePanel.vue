@@ -15,7 +15,7 @@
       <template #default="{ item }">
         <div
           class="tree-row"
-          :class="{ 'search-match': searchMatchIds.has(item.id), 'current-match': currentMatchId === item.id }"
+          :class="{ 'current-match': currentMatchId === item.id }"
           :style="{ paddingLeft: item.depth * 22 + 'px' }"
           :title="'路径: ' + item.id"
           @contextmenu.prevent="onRowContext($event, item)"
@@ -77,7 +77,7 @@ import { defineComponent, ref, computed, watch, reactive, nextTick } from 'vue'
 import VirtualTree from './VirtualTree.vue'
 import { state, currentData, treeEditKey, treeEditValue, treeAddChild, treeDeleteNode } from '../store'
 import type { PathSeg, TreeFlatNode } from '../types'
-import { getType, pathToStr, linkify, currentIndentStr, copyText, debounce } from '../utils'
+import { getType, pathToStr, linkify, currentIndentStr, copyText, debounce, escapeRegex } from '../utils'
 import { toast, showContextMenu } from '../ui'
 
 export default defineComponent({
@@ -219,11 +219,75 @@ export default defineComponent({
       state.treeSearchCount = matched.length
       if (matched.length > 0) {
         currentMatchIndex.value = 0
-        /* 等待 flatNodes 重算后滚动到第一个匹配项 */
+        /* 等待 flatNodes 重算后滚动到第一个匹配项并标记 */
         nextTick(() => {
           vtEl.value?.scrollToItem((it: TreeFlatNode) => it.id === matchIds.value[0])
+          nextTick(() => markTreeSearchInDOM())
         })
+      } else {
+        nextTick(() => markTreeSearchInDOM())
       }
+    }
+
+    /* DOM 标记搜索：在可见的匹配行中用 <mark> 包裹匹配文本，当前匹配加 current 类 */
+    function markTreeSearchInDOM(): void {
+      const container = document.getElementById('treeView')
+      if (!container) return
+      /* 清除旧标记 */
+      container.querySelectorAll('mark').forEach((m) => {
+        const text = document.createTextNode(m.textContent || '')
+        m.parentNode?.replaceChild(text, m)
+      })
+      container.normalize()
+
+      const query = searchInput.value.trim()
+      if (!query || matchIds.value.length === 0) return
+
+      const re = new RegExp(escapeRegex(query), 'gi')
+      const curId = currentMatchId.value
+
+      /* 遍历可见的匹配行 */
+      const rows = container.querySelectorAll('.tree-row')
+      rows.forEach((row) => {
+        const el = row as HTMLElement
+        const rowId = el.title.replace('路径: ', '')
+        const isMatch = searchMatchIds.has(rowId)
+        if (!isMatch) return
+        const isCurrent = rowId === curId
+
+        const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT, {
+          acceptNode(node) {
+            const p = node.parentElement
+            if (!p) return NodeFilter.FILTER_REJECT
+            /* 跳过 type-badge、toggle、编辑输入框 */
+            if (p.classList.contains('type-badge') || p.classList.contains('tree-toggle') || p.classList.contains('tree-edit-input')) {
+              return NodeFilter.FILTER_REJECT
+            }
+            return NodeFilter.FILTER_ACCEPT
+          }
+        })
+        const nodes: Text[] = []
+        while (walker.nextNode()) nodes.push(walker.currentNode as Text)
+        nodes.forEach((tn) => {
+          const text = tn.nodeValue || ''
+          re.lastIndex = 0
+          if (!re.test(text)) return
+          re.lastIndex = 0
+          const frag = document.createDocumentFragment()
+          let last = 0
+          let m: RegExpExecArray | null
+          while ((m = re.exec(text)) !== null) {
+            if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)))
+            const mark = document.createElement('mark')
+            mark.textContent = m[0]
+            if (isCurrent) mark.classList.add('current')
+            frag.appendChild(mark)
+            last = m.index + m[0].length
+          }
+          if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)))
+          tn.parentNode?.replaceChild(frag, tn)
+        })
+      })
     }
     const debouncedTreeSearch = debounce(doTreeSearch, 200)
     watch(searchInput, (query) => {
@@ -236,6 +300,7 @@ export default defineComponent({
       if (id) {
         nextTick(() => {
           vtEl.value?.scrollToItem((it: TreeFlatNode) => it.id === id)
+          nextTick(() => markTreeSearchInDOM())
         })
       }
     }
@@ -398,6 +463,13 @@ export default defineComponent({
     function cancelEdit(): void {
       editingId.value = null
     }
+
+    /* 树重渲染后重新标记 */
+    watch(flatNodes, () => {
+      if (searchInput.value.trim() && matchIds.value.length > 0) {
+        nextTick(() => markTreeSearchInDOM())
+      }
+    })
 
     return {
       state,
