@@ -15,7 +15,7 @@
       <template #default="{ item }">
         <div
           class="tree-row"
-          :class="{ 'current-match': currentMatchId === item.id }"
+          :class="{ 'current-match': currentMatchId === item.id, 'search-match': searchMatchIds.has(item.id) }"
           :style="{ paddingLeft: item.depth * 22 + 'px' }"
           :title="'路径: ' + item.id"
           @contextmenu.prevent="onRowContext($event, item)"
@@ -78,7 +78,7 @@ import { defineComponent, ref, computed, watch, reactive, nextTick } from 'vue'
 import VirtualTree from './VirtualTree.vue'
 import { state, currentData, treeEditKey, treeEditValue, treeAddChild, treeDeleteNode } from '../store'
 import type { PathSeg, TreeFlatNode } from '../types'
-import { getType, pathToStr, linkify, currentIndentStr, copyText, debounce, escapeRegex, escapeHtml } from '../utils'
+import { getType, pathToStr, linkify, currentIndentStr, copyText, debounce, escapeHtml, markSegmentHtml } from '../utils'
 import { toast, showContextMenu } from '../ui'
 
 export default defineComponent({
@@ -94,9 +94,16 @@ export default defineComponent({
   },
   setup() {
     const searchInput = ref('')
-    const expandedMap = reactive(new Map<string, boolean>())
+    /* 展开状态用普通 Map + 版本号驱动：reactive Map 对"从未读取过的 key"做 set 不会触发
+       依赖重算（如全折叠状态下展开深层节点），显式版本号保证任何修改都刷新 flatNodes */
+    const expandedMap = new Map<string, boolean>()
+    const expandedVersion = ref(0)
+    function bumpExpand(): void {
+      expandedVersion.value++
+    }
     const searchMatchIds = reactive(new Set<string>())
     const matchIds = ref<string[]>([])
+    const matchPathMap = reactive(new Map<string, PathSeg[]>())
     const currentMatchIndex = ref(0)
     const editingId = ref<string | null>(null)
     const editingField = ref<'key' | 'value'>('key')
@@ -164,13 +171,16 @@ export default defineComponent({
     }
 
     const flatNodes = computed<TreeFlatNode[]>(() => {
+      expandedVersion.value
       if (currentData.value === null || currentData.value === undefined) return []
       return flatten(currentData.value, false)
     })
 
     watch(currentData, () => {
       expandedMap.clear()
+      bumpExpand()
       searchMatchIds.clear()
+      matchPathMap.clear()
       matchIds.value = []
     })
 
@@ -193,6 +203,7 @@ export default defineComponent({
 
     function doTreeSearch(query: string): void {
       searchMatchIds.clear()
+      matchPathMap.clear()
       matchIds.value = []
       if (!query) {
         state.treeSearchCount = 0
@@ -210,31 +221,57 @@ export default defineComponent({
         if (searchText.toLowerCase().indexOf(lower) >= 0) {
           searchMatchIds.add(node.id)
           matched.push(node.id)
-          /* 自动展开父节点 */
-          for (let i = 1; i < node.path.length; i++) {
-            expandedMap.set(pathToStr(node.path.slice(0, i)), true)
+          matchPathMap.set(node.id, node.path)
+          /* 自动展开父节点（含根节点 '$'，即 i=0 的空前缀） */
+          let expandedAny = false
+          for (let i = 0; i < node.path.length; i++) {
+            const k = pathToStr(node.path.slice(0, i))
+            if (!isExpanded(k)) { expandedMap.set(k, true); expandedAny = true }
           }
+          if (expandedAny) bumpExpand()
         }
       }
       matchIds.value = matched
       state.treeSearchCount = matched.length
       if (matched.length > 0) {
         currentMatchIndex.value = 0
-        /* 等待 flatNodes 重算后滚动到第一个匹配项并标记 */
+        /* 等待 flatNodes 重算后平滑滚动到第一个匹配项并标记 */
         nextTick(() => {
-          vtEl.value?.scrollToItem((it: TreeFlatNode) => it.id === matchIds.value[0])
+          scrollToCurrentMatch()
         })
       }
     }
 
+    /* 输入防抖后执行树搜索，与格式化文本页搜索行为一致 */
+    const debouncedTreeSearch = debounce(doTreeSearch, 200)
+    watch(searchInput, (q) => { debouncedTreeSearch(q) })
+
+
+    /* 展开到匹配节点的父链（父链被折叠时匹配行不在 flatNodes 中，含根节点 '$'） */
+    function expandPathTo(id: string): void {
+      const path = matchPathMap.get(id)
+      if (!path) return
+      let changed = false
+      for (let i = 0; i < path.length; i++) {
+        const k = pathToStr(path.slice(0, i))
+        if (!isExpanded(k)) { expandedMap.set(k, true); changed = true }
+      }
+      if (changed) bumpExpand()
+    }
 
     function scrollToCurrentMatch(): void {
       const id = currentMatchId.value
-      if (id) {
+      if (!id) return
+      nextTick(() => {
+        const vt = vtEl.value
+        if (!vt) return
+        if (vt.scrollToItem((it: TreeFlatNode) => it.id === id)) return
+        /* 行当前不可见（父链被折叠）：展开父链后重试平滑定位 */
+        expandPathTo(id)
         nextTick(() => {
           vtEl.value?.scrollToItem((it: TreeFlatNode) => it.id === id)
         })
-      }
+      })
     }
 
     function nextMatch(): void {
@@ -268,18 +305,22 @@ export default defineComponent({
       if (!item.expandable) return
       const cur = isExpanded(item.id)
       expandedMap.set(item.id, !cur)
+      bumpExpand()
     }
 
     function expandAll(): void {
       expandedMap.clear()
+      bumpExpand()
     }
 
     function collapseAll(): void {
       if (currentData.value === null || currentData.value === undefined) return
       const all = flatten(currentData.value, true)
+      let changed = false
       for (const n of all) {
-        if (n.expandable) expandedMap.set(n.id, false)
+        if (n.expandable && isExpanded(n.id)) { expandedMap.set(n.id, false); changed = true }
       }
+      if (changed) bumpExpand()
     }
 
     function toggleSymbol(item: TreeFlatNode): string {
@@ -312,37 +353,27 @@ export default defineComponent({
       return currentMatchId.value === item.id
     }
 
-    function highlightText(text: string, isCurrent: boolean): string {
-      const query = searchInput.value.trim()
-      const escaped = escapeHtml(text)
-      if (!query) return escaped
-      const re = new RegExp('(' + escapeRegex(query) + ')', 'gi')
-      const cls = isCurrent ? ' class="current"' : ''
-      return escaped.replace(re, '<mark' + cls + '>$1</mark>')
+    /* 对纯文本段做转义 + 搜索 mark（基于原始文本位置分割，不会破坏 HTML 标签） */
+    function markHtml(text: string, isCurrent: boolean): string {
+      return markSegmentHtml(text, searchInput.value.trim(), isCurrent)
     }
 
     function keyDisplayHtml(item: TreeFlatNode): string {
       const k = String(item.key)
       const display = state.quoteKeys ? '"' + k + '"' : k
-      return highlightText(display, isCurrentRow(item))
+      return markHtml(display, isCurrentRow(item))
     }
 
     function valueDisplayHtml(item: TreeFlatNode): string {
       if (item.type === 'object') return escapeHtml('{' + item.childCount + '}')
       if (item.type === 'array') return escapeHtml('[' + item.childCount + ']')
-      return highlightText(String(item.value), isCurrentRow(item))
+      return markHtml(String(item.value), isCurrentRow(item))
     }
 
     function stringValueHtml(item: TreeFlatNode): string {
-      const linked = linkify(String(item.value), state.urlToggle)
-      const query = searchInput.value.trim()
-      if (!query) return '&quot;' + linked + '&quot;'
       const isCurrent = isCurrentRow(item)
-      /* 在 linkified HTML 的文本部分中标记匹配 */
-      const re = new RegExp('(' + escapeRegex(query) + ')', 'gi')
-      const cls = isCurrent ? ' class="current"' : ''
-      /* 只在非标签部分替换，避免破坏 HTML 标签 */
-      return '&quot;' + linked.replace(re, '<mark' + cls + '>$1</mark>') + '&quot;'
+      /* linkify 的纯文本段（含 URL 显示文本）统一走 markHtml，URL 标签结构不受搜索词影响 */
+      return '&quot;' + linkify(String(item.value), state.urlToggle, (seg: string) => markHtml(seg, isCurrent)) + '&quot;'
     }
 
     async function onBadgeClick(item: TreeFlatNode): Promise<void> {

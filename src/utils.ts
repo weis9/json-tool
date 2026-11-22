@@ -21,8 +21,10 @@ export function getType(v: unknown): JSONType {
 
 const URL_RE = /https?:\/\/[^\s"'<>\]\)}]+/gi
 
-export function linkify(text: string, enabled: boolean): string {
-  if (!enabled) return escapeHtml(text)
+export function linkify(text: string, enabled: boolean, decoratePlain?: (seg: string) => string): string {
+  /* decoratePlain：对纯文本段做附加装饰（如搜索 mark），先装饰再转义由调用方保证安全 */
+  const dec = decoratePlain || ((seg: string) => escapeHtml(seg))
+  if (!enabled) return dec(text)
   let result = ''
   let last = 0
   let m: RegExpExecArray | null
@@ -31,14 +33,34 @@ export function linkify(text: string, enabled: boolean): string {
     const full = m[0]
     const url = full.replace(/[.,;:!?)\]\}]+$/, '')
     const tail = full.slice(url.length)
-    result += escapeHtml(text.slice(last, m.index))
+    result += dec(text.slice(last, m.index))
     result +=
-      '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener" class="url-link" title="' + escapeHtml(url) + '">' + escapeHtml(url) + '</a>'
-    result += escapeHtml(tail)
+      '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener" class="url-link" title="' + escapeHtml(url) + '">' + dec(url) + '</a>'
+    result += dec(tail)
     last = m.index + full.length
   }
-  result += escapeHtml(text.slice(last))
+  result += dec(text.slice(last))
   return result
+}
+
+/* 在纯文本段中标记搜索关键词：基于原始文本位置分割后逐段转义，不破坏已生成的 HTML 标签 */
+export function markSegmentHtml(segment: string, query: string, isCurrent: boolean): string {
+  const escaped = escapeHtml(segment)
+  if (!query) return escaped
+  const re = new RegExp(escapeRegex(query), 'gi')
+  const cls = isCurrent ? ' class="current"' : ''
+  let out = ''
+  let last = 0
+  let m: RegExpExecArray | null
+  re.lastIndex = 0
+  while ((m = re.exec(segment)) !== null) {
+    if (m.index > last) out += escapeHtml(segment.slice(last, m.index))
+    out += '<mark' + cls + '>' + escapeHtml(m[0]) + '</mark>'
+    last = m.index + m[0].length
+    if (m[0].length === 0) re.lastIndex++
+  }
+  if (last < segment.length) out += escapeHtml(segment.slice(last))
+  return out || escaped
 }
 
 export function renderHighlightedJSON(text: string, linkUrls: boolean, quoteKeys = true): string {

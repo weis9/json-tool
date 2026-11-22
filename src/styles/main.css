@@ -126,6 +126,8 @@ select{background:var(--btn-bg);color:var(--fg);border:1px solid var(--border);b
 .tree-row:hover{background:var(--btn-hover);}
 mark{background:var(--mark-bg);color:inherit;border-radius:2px;padding:0 1px;}
 mark.current{background:var(--accent);color:#fff;border-radius:2px;}
+.tree-row.search-match{background:var(--btn-hover);}
+.tree-row.search-match:hover{background:var(--accent-soft);}
 .tree-row.current-match{background:var(--accent-soft);outline:1px solid var(--accent);}
 .tree-toggle{display:inline-block;width:14px;text-align:center;color:var(--gutter-fg);cursor:pointer;flex:0 0 auto;}
 .tree-key{color:var(--tok-key);font-weight:600;white-space:pre;flex:0 0 auto;}

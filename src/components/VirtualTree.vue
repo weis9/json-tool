@@ -122,13 +122,25 @@ export default defineComponent({
       }
     }
 
-    function scrollToItem(predicate: (item: any) => boolean): boolean {
+    function scrollToItem(predicate: (item: any) => boolean, smooth = true): boolean {
       const idx = props.items.findIndex(predicate)
       if (idx < 0) return false
+      if (!containerEl.value) return true
+      const el = containerEl.value
       const top = tops.value[idx]
-      if (containerEl.value) {
-        containerEl.value.scrollTop = top
-        scrollTop.value = top
+      const h = heights.value[idx] || 0
+      const st = el.scrollTop
+      const vh = el.clientHeight
+      /* block:'nearest' 语义：目标行已完全在可视区内则不滚动 */
+      if (top >= st && top + h <= st + vh) return true
+      /* 在上方滚到顶对齐，在下方滚到底对齐 */
+      const target = Math.max(0, top < st ? top : top + h - vh)
+      if (smooth) {
+        /* 平滑滚动：scrollTop 由 scroll 事件经 rAF 驱动逐帧更新，虚拟列表逐帧渲染，行内容不中断 */
+        el.scrollTo({ top: target, behavior: 'smooth' })
+      } else {
+        el.scrollTop = target
+        scrollTop.value = el.scrollTop
       }
       return true
     }

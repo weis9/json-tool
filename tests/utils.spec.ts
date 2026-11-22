@@ -14,7 +14,8 @@ import {
   computeStats,
   currentIndentStr,
   posToLineCol,
-  locateFromJsonlintReason
+  locateFromJsonlintReason,
+  markSegmentHtml
 } from '../src/utils'
 
 describe('escapeHtml', () => {
@@ -57,6 +58,36 @@ describe('linkify', () => {
     const html = linkify('go to https://a.com/x.', true)
     expect(html).toContain('href="https://a.com/x"')
     expect(html.endsWith('.</a>') || /\.<\/a>/.test(html)).toBe(false)
+  })
+  it('decoratePlain 对非 URL 文本段和 URL 显示文本生效，标签结构不被破坏', () => {
+    const dec = (seg: string) => (seg ? '[' + seg + ']' : seg)
+    expect(linkify('a https://b.com c', true, dec)).toBe(
+      '[a ]<a href="https://b.com" target="_blank" rel="noopener" class="url-link" title="https://b.com">[https://b.com]</a>[ c]'
+    )
+  })
+})
+
+describe('markSegmentHtml', () => {
+  it('空查询时仅转义', () => {
+    expect(markSegmentHtml('<a> & "b"', '', false)).toBe('&lt;a&gt; &amp; &quot;b&quot;')
+  })
+  it('无匹配时返回转义文本', () => {
+    expect(markSegmentHtml('hello world', 'xyz', false)).toBe('hello world')
+  })
+  it('标记匹配内容并转义', () => {
+    expect(markSegmentHtml('foo & bar', 'bar', false)).toBe('foo &amp; <mark>bar</mark>')
+  })
+  it('当前匹配加 current 类', () => {
+    expect(markSegmentHtml('abab', 'ab', true)).toBe('<mark class="current">ab</mark><mark class="current">ab</mark>')
+  })
+  it('大小写不敏感且保留原文', () => {
+    expect(markSegmentHtml('Foo FOO', 'foo', false)).toBe('<mark>Foo</mark> <mark>FOO</mark>')
+  })
+  it('查询词含正则特殊字符时按字面匹配', () => {
+    expect(markSegmentHtml('a.b c', 'a.b', false)).toBe('<mark>a.b</mark> c')
+  })
+  it('多段分割时上下文文本完整保留', () => {
+    expect(markSegmentHtml('xfooy', 'foo', false)).toBe('x<mark>foo</mark>y')
   })
 })
 
