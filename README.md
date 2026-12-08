@@ -63,7 +63,6 @@ npm run test       # 单元测试（vitest）
 
 ```
 ├── index.html                    # Vite 入口
-├── legacy/index-standalone.html  # 原单文件版本（保留参考）
 ├── src/
 │   ├── main.ts                # 应用入口
 │   ├── App.vue                # 主布局（工具栏/分栏/标签页/状态栏）
