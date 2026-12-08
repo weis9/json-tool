@@ -83,4 +83,4 @@ npm run test       # 单元测试（vitest）
 - 原 `textarea` 简易编辑器 → CodeMirror 6（行号/高亮/错误行标记由编辑器承担，交互一致）
 - 原行级 Diff → json-diff-kit 结构化 Diff（双栏展示，增/删/改语义与原版一致）
 - 树形视图引入虚拟滚动，超大 JSON（数千节点）仍流畅，DOM 结构与样式类名保持兼容
-- `vue-virtual-scroller` 在 Vue 3.5 下存在 DOM 回收缺陷（新旧版本均复现），故采用自研轻量虚拟滚动组件
+- `vue-virtual-scroller` 在 Vue 3.5 下存在 DOM 回收缺陷（新旧版本均复现），故采用自研轻量虚拟滚动组件。
