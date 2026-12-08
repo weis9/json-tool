@@ -22,15 +22,16 @@
         >
           <span class="tree-toggle" @click.stop="toggleNode(item)">{{ toggleSymbol(item) }}</span>
           <template v-if="item.key !== null && item.key !== undefined">
-            <input
+            <textarea
               v-if="isEditingKey(item)"
               v-focus
               class="tree-edit-input"
+              rows="1"
               v-model="editingText"
+              @input="autoResizeEdit"
               @blur="commitKey(item)"
-              @keydown.enter.prevent="commitKey(item)"
-              @keydown.esc.prevent="cancelEdit"
-            />
+              @keydown="onEditKeydown($event, 'key', item)"
+            ></textarea>
             <span v-else class="tree-key" title="双击编辑键名" @dblclick.stop="startEditKey(item)" v-html="keyDisplayHtml(item)"></span>
           </template>
           <template v-else-if="item.depth === 0">
@@ -41,15 +42,16 @@
             <span class="tree-value" :class="'type-' + item.type" v-html="valueDisplayHtml(item)"></span>
           </template>
           <template v-else>
-            <input
+            <textarea
               v-if="isEditingValue(item)"
               v-focus
               class="tree-edit-input"
+              rows="1"
               v-model="editingText"
+              @input="autoResizeEdit"
               @blur="commitValue(item)"
-              @keydown.enter.prevent="commitValue(item)"
-              @keydown.esc.prevent="cancelEdit"
-            />
+              @keydown="onEditKeydown($event, 'value', item)"
+            ></textarea>
             <span
               v-else-if="item.type === 'string'"
               class="tree-value type-string"
@@ -81,14 +83,46 @@ import type { PathSeg, TreeFlatNode } from '../types'
 import { getType, pathToStr, linkify, currentIndentStr, copyText, debounce, escapeHtml, markSegmentHtml } from '../utils'
 import { toast, showContextMenu } from '../ui'
 
+/* 根据内容自动设置 textarea 高度：先归零再用 scrollHeight（含边框）撑开，
+   配合 overflow:hidden 让编辑框完整显示多行内容、不出现内部滚动条 */
+function autoGrowTextarea(el: HTMLTextAreaElement): void {
+  el.style.height = 'auto'
+  const border = el.offsetHeight - el.clientHeight
+  el.style.height = (el.scrollHeight + border) + 'px'
+}
+
+const editGrowRegistry = new WeakMap<HTMLTextAreaElement, { ro: ResizeObserver; w: number }>()
+
 export default defineComponent({
   name: 'TreePanel',
   components: { VirtualTree },
   directives: {
     focus: {
-      mounted(el: HTMLInputElement) {
+      mounted(el: HTMLTextAreaElement) {
         el.focus()
         el.select()
+        autoGrowTextarea(el)
+        // flex 布局的最终宽度可能在 mounted 之后才确定，下一帧按最终宽度再撑一次，
+        // 避免首屏按“过宽”测量导致高度偏矮、内容被 overflow:hidden 裁掉
+        requestAnimationFrame(() => {
+          autoGrowTextarea(el)
+          const s = editGrowRegistry.get(el)
+          if (s) s.w = el.clientWidth
+        })
+        // 宽度变化（拖动分隔条/窗口缩放/布局变化）时重新撑高；只在宽度变化时触发，避免高度变化死循环
+        const state = { ro: null as unknown as ResizeObserver, w: el.clientWidth }
+        state.ro = new ResizeObserver(() => {
+          if (state.w !== el.clientWidth) {
+            state.w = el.clientWidth
+            autoGrowTextarea(el)
+          }
+        })
+        state.ro.observe(el)
+        editGrowRegistry.set(el, state)
+      },
+      unmounted(el: HTMLTextAreaElement) {
+        const s = editGrowRegistry.get(el)
+        if (s) { s.ro.disconnect(); editGrowRegistry.delete(el) }
       }
     }
   },
@@ -287,6 +321,23 @@ export default defineComponent({
     }
 
     function estimateRowHeight(item: TreeFlatNode, contentWidth: number): number {
+      // 编辑态：编辑框(textarea)会随内容撑高，按编辑文本重新估算一个偏保守(偏大)的行高，
+      // 使虚拟列表为编辑行预留足够高度，避免下方行按旧 top 覆盖编辑框下半部分导致内容“丢失”。
+      // （此处读取 editingId/editingText 响应式 ref，使 VirtualTree 的行高计算随编辑实时刷新）
+      if (editingId.value === item.id) {
+        const etext = editingText.value || ''
+        let w = 0
+        let newlines = 0
+        for (let i = 0; i < etext.length; i++) {
+          const code = etext.charCodeAt(i)
+          if (code === 10) { newlines++; w = 0; continue }
+          w += code > 0xff ? 13 : 7.8
+        }
+        const avail = Math.max(contentWidth - item.depth * 22 - 120, 40)
+        const lines = Math.max(1, Math.ceil(w / avail)) + newlines
+        // textarea 实际行高 20px，这里用 22px + 额外内边距，保证估算 >= 实际高度
+        return lines * 22 + 12
+      }
       const text = item.displayText
       if (!text) return 26
       let w = 0
@@ -402,7 +453,10 @@ export default defineComponent({
       items.push({
         label: '复制值(JSON)',
         action: async () => {
-          await copyText(JSON.stringify(item.value, null, currentIndentStr(state.indent)))
+          const val = item.type === 'string'
+            ? String(item.value)
+            : JSON.stringify(item.value, null, currentIndentStr(state.indent))
+          await copyText(val)
           toast('已复制')
         }
       })
@@ -465,6 +519,26 @@ export default defineComponent({
       editingId.value = null
     }
 
+    /* 编辑框输入时随内容撑高 */
+    function autoResizeEdit(e: Event): void {
+      autoGrowTextarea(e.target as HTMLTextAreaElement)
+    }
+
+    /* 编辑框键盘交互：Ctrl/Cmd+Enter 提交；Enter / Shift+Enter 换行；Esc 取消。
+       （失焦也会提交，见模板 @blur；不使用裸 Enter 提交，确保可输入多行内容） */
+    function onEditKeydown(e: KeyboardEvent, field: 'key' | 'value', item: TreeFlatNode): void {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        cancelEdit()
+        return
+      }
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault()
+        if (field === 'key') commitKey(item)
+        else commitValue(item)
+      }
+    }
+
     return {
       state,
       currentData,
@@ -497,6 +571,8 @@ export default defineComponent({
       commitKey,
       commitValue,
       cancelEdit,
+      autoResizeEdit,
+      onEditKeydown,
       nextMatch,
       prevMatch
     }

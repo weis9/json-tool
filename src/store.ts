@@ -2,7 +2,7 @@ import { reactive, shallowRef, triggerRef, computed } from 'vue'
 import type { HistoryEntry, PathSeg, ParseErrorInfo, ValidState, JSONType } from './types'
 import { EXAMPLE_JSON, HISTORY_KEY, RETENTION_KEY, MAX_INPUT_SIZE, MAX_FILE_SIZE, HISTORY_MAX } from './constants'
 import { callWorker } from './composables/useJsonWorker'
-import { toast, showConfirmModal } from './ui'
+import { toast, showConfirmModal, showFilenameModal } from './ui'
 import { copyText, currentIndentStr, getType, pathToStr, getByPath, setByPath, deleteByPath } from './utils'
 
 export interface AppState {
@@ -26,6 +26,7 @@ export interface AppState {
   themeBtnLabel: string
   showEditorLineNumbers: boolean
   showFormattedLineNumbers: boolean
+  scrollSync: boolean
 }
 
 export const state = reactive<AppState>({
@@ -48,7 +49,8 @@ export const state = reactive<AppState>({
   wasValid: false,
   themeBtnLabel: '🌙 主题',
   showEditorLineNumbers: true,
-  showFormattedLineNumbers: true
+  showFormattedLineNumbers: true,
+  scrollSync: false
 })
 
 export const currentData = shallowRef<unknown>(null)
@@ -222,20 +224,26 @@ export function doDownload(): void {
     toast('没有内容可下载')
     return
   }
-  let content = state.inputText
-  try {
-    if (currentData.value !== null && currentData.value !== undefined) {
-      content = JSON.stringify(currentData.value, null, currentIndentStr(state.indent))
-    }
-  } catch (e) { /* ignore */ }
-  const blob = new Blob([content], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = 'data.json'
-  a.click()
-  URL.revokeObjectURL(url)
-  toast('已下载 data.json')
+  /* 点击下载 / Ctrl+S 都先弹出文件名弹窗，确认后再真正下载 */
+  showFilenameModal('下载文件', 'data.json', (name: string) => {
+    let filename = (name || '').trim()
+    if (!filename) filename = 'data.json'
+    if (!/\.json$/i.test(filename)) filename += '.json'
+    let content = state.inputText
+    try {
+      if (currentData.value !== null && currentData.value !== undefined) {
+        content = JSON.stringify(currentData.value, null, currentIndentStr(state.indent))
+      }
+    } catch (e) { /* ignore */ }
+    const blob = new Blob([content], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    a.click()
+    URL.revokeObjectURL(url)
+    toast('已下载 ' + filename)
+  })
 }
 
 export async function handleFileSelect(file: File | null): Promise<void> {

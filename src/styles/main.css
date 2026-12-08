@@ -50,7 +50,7 @@ button{font-family:inherit;font-size:13px;cursor:pointer;}
 .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;background:var(--pane-head-bg);border-bottom:1px solid var(--border);flex:0 0 auto;}
 .brand{font-weight:700;font-size:15px;margin-right:8px;white-space:nowrap;color:var(--accent);}
 .btn-group,.ctrl-group{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
-.ctrl-group{margin-left:auto;}
+.ctrl-group{margin-left:auto;gap:18px;}
 .btn{background:var(--btn-bg);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:5px 11px;transition:all .15s;white-space:nowrap;}
 .btn:hover{background:var(--btn-hover);border-color:var(--accent);transform:translateY(-1px);}
 .btn:active{transform:translateY(0);}
@@ -74,8 +74,10 @@ select{background:var(--btn-bg);color:var(--fg);border:1px solid var(--border);b
 .divider:hover,.divider.dragging{background:var(--accent);}
 .divider-grip{width:3px;height:36px;background:var(--gutter-fg);border-radius:2px;opacity:.5;}
 .divider:hover .divider-grip,.divider.dragging .divider-grip{opacity:1;background:#fff;}
-.pane-head{display:flex;align-items:center;gap:8px;padding:6px 12px;background:var(--pane-head-bg);border-bottom:1px solid var(--border);font-size:13px;font-weight:600;flex:0 0 auto;}
+.pane-head{display:flex;align-items:center;gap:8px;padding:6px 12px;background:var(--pane-head-bg);border-bottom:1px solid var(--border);font-size:13px;font-weight:600;flex:0 0 auto;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;}
 .pane-head .spacer{margin-left:auto;}
+.pane-head > *{flex-shrink:0;white-space:nowrap;}
+.pane-head .spacer{flex:1 1 auto;min-width:0;}
 .mini-btn{background:transparent;border:1px solid var(--border);border-radius:5px;padding:3px 8px;color:var(--fg);font-size:12px;}
 .mini-btn:disabled{opacity:.4;cursor:default;}
 .mini-btn:hover{background:var(--btn-hover);}
@@ -139,7 +141,7 @@ mark.current{background:var(--accent);color:#fff;border-radius:2px;}
 .tree-value.type-null{color:var(--tok-null);}
 .tree-value.type-object,.tree-value.type-array{color:var(--tok-punct);}
 .type-badge{font-size:11px;background:var(--badge-bg);color:var(--fg);border-radius:10px;padding:1px 7px;margin-left:6px;opacity:.85;flex:0 0 auto;}
-.tree-edit-input{font-family:var(--mono);font-size:13px;padding:0 4px;border:1px solid var(--accent);border-radius:3px;background:var(--input-bg);color:var(--fg);outline:none;}
+.tree-edit-input{font-family:var(--mono);font-size:13px;line-height:20px;padding:0 4px;border:1px solid var(--accent);border-radius:3px;background:var(--input-bg);color:var(--fg);outline:none;box-sizing:border-box;resize:none;overflow:hidden;flex:1 1 auto;min-width:0;white-space:pre-wrap;word-break:break-all;vertical-align:top;}
 .tree-children{margin-left:4px;}
 .empty{padding:20px;color:var(--gutter-fg);text-align:center;}
 /* 校验信息 */
@@ -214,6 +216,9 @@ mark.current{background:var(--accent);color:#fff;border-radius:2px;}
 .modal-btn.confirm:hover{filter:brightness(1.08);}
 .modal-btn.danger{background:var(--error);color:#fff;border-color:var(--error);}
 .modal-btn.danger:hover{filter:brightness(1.08);}
+.modal-input-wrap{padding:16px 18px 4px;}
+.modal-input{width:100%;box-sizing:border-box;padding:8px 10px;font-family:var(--mono);font-size:13px;background:var(--input-bg);color:var(--fg);border:1px solid var(--border);border-radius:6px;outline:none;transition:border-color .15s;}
+.modal-input:focus{border-color:var(--accent);}
 /* 状态栏 */
 .statusbar{flex:0 0 auto;display:flex;align-items:center;gap:16px;padding:5px 12px;background:var(--pane-head-bg);border-top:1px solid var(--border);font-size:12px;}
 .statusbar .spacer{margin-left:auto;}
@@ -237,6 +242,6 @@ mark.current{background:var(--accent);color:#fff;border-radius:2px;}
   .ctrl-group{margin-left:0;}
   .divider{display:none;}
 }
-/* 历史预览浮窗 — 气泡式，出现在历史面板右侧，不遮挡列表 */
-.history-preview-tooltip{position:absolute;top:0;left:100%;margin-left:8px;width:360px;max-height:340px;background:var(--pane-bg);border:1px solid var(--border);border-radius:6px;box-shadow:0 4px 14px var(--shadow);z-index:600;overflow:auto;pointer-events:none;}
+/* 历史预览浮窗 — 气泡式，可交互滚动，尺寸随内容自适应并限制在视口内 */
+.history-preview-tooltip{position:fixed;top:0;left:0;width:max-content;max-width:min(480px,calc(100vw - 16px));max-height:calc(100vh - 16px);background:var(--pane-bg);border:1px solid var(--border);border-radius:6px;box-shadow:0 4px 14px var(--shadow);z-index:600;overflow:auto;pointer-events:auto;}
 .history-preview-tooltip pre{margin:0;padding:10px 12px;font-family:var(--mono);font-size:12px;line-height:18px;white-space:pre-wrap;word-break:break-all;color:var(--fg);}

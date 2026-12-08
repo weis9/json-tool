@@ -5,7 +5,6 @@
       <button class="btn" id="btnExample" @click="doExample">示例</button>
       <button class="btn" id="btnClear" @click="onClear">清空</button>
       <button class="btn primary" id="btnValidate" @click="onValidate">解析</button>
-      <button class="btn" id="btnCopy" @click="copyResult">复制结果</button>
       <button class="btn" id="btnUpload" @click="onUpload">上传</button>
       <button class="btn" id="btnDownload" @click="doDownload">下载</button>
       <button class="btn" id="btnFormat" @click="doFormat">格式化</button>
@@ -25,8 +24,9 @@
           <option value="tab">Tab</option>
         </select>
       </label>
-      <label class="switch"><input type="checkbox" id="urlToggle" v-model="state.urlToggle" @change="onUrlToggle" /><span class="slider"></span>URL可点击跳转</label>
-      <label class="switch"><input type="checkbox" id="quoteKeysToggle" v-model="state.quoteKeys" @change="onQuoteKeysToggle" /><span class="slider"></span>给key加引号</label>
+      <label class="switch">树形视图滑动同步<input type="checkbox" v-model="state.scrollSync" /><span class="slider"></span></label>
+      <label class="switch">URL可点击跳转<input type="checkbox" id="urlToggle" v-model="state.urlToggle" @change="onUrlToggle" /><span class="slider"></span></label>
+      <label class="switch">给key加引号<input type="checkbox" id="quoteKeysToggle" v-model="state.quoteKeys" @change="onQuoteKeysToggle" /><span class="slider"></span></label>
     </div>
   </header>
 
@@ -44,7 +44,7 @@
         <span style="margin-left:8px;">输入编辑器</span>
         <span class="spacer"></span>
         <button class="mini-btn" id="btnCopyInput" @click="copyInput">复制输入</button>
-        <label class="switch" style="font-size:12px;"><input type="checkbox" v-model="state.showEditorLineNumbers" /><span class="slider"></span>行号</label>
+        <label class="switch" style="font-size:12px;">行号<input type="checkbox" v-model="state.showEditorLineNumbers" /><span class="slider"></span></label>
       </div>
       <HistoryPanel ref="historyPanelEl" />
       <JsonEditor
@@ -93,6 +93,7 @@
   <ContextMenu />
   <ToastMsg />
   <ConfirmModal />
+  <FilenameModal />
 </template>
 
 <script lang="ts">
@@ -109,6 +110,7 @@ import HelpPanel from './components/HelpPanel.vue'
 import ContextMenu from './components/ContextMenu.vue'
 import ToastMsg from './components/ToastMsg.vue'
 import ConfirmModal from './components/ConfirmModal.vue'
+import FilenameModal from './components/FilenameModal.vue'
 import {
   state,
   historyState,
@@ -122,7 +124,6 @@ import {
   doUnescape,
   doExample,
   doClear,
-  copyResult,
   copyInput,
   doDownload,
   handleFileSelect,
@@ -133,8 +134,9 @@ import {
   refreshHistoryList,
   onRetentionChange
 } from './store'
-import { hideContextMenu, toast } from './ui'
+import { hideContextMenu, toast, modalState, filenameModalState } from './ui'
 import { disposeWorker } from './composables/useJsonWorker'
+import { useScrollSync } from './composables/useScrollSync'
 import { debounce } from './utils'
 
 export default defineComponent({
@@ -151,9 +153,11 @@ export default defineComponent({
     HelpPanel,
     ContextMenu,
     ToastMsg,
-    ConfirmModal
+    ConfirmModal,
+    FilenameModal
   },
   setup() {
+    useScrollSync()
     const tabs = [
       { name: 'formatted', label: '格式化文本' },
       { name: 'tree', label: '树形视图' },
@@ -293,6 +297,8 @@ export default defineComponent({
 
     /* ---------- 键盘快捷键 ---------- */
     const onDocKeyDown = (e: KeyboardEvent) => {
+      /* 弹窗打开时交由弹窗自身处理回车/Esc，避免全局快捷键误触发 */
+      if (modalState.show || filenameModalState.show) return
       const mod = e.ctrlKey || e.metaKey
       if (!mod) return
       const key = e.key.toLowerCase()
@@ -369,7 +375,6 @@ export default defineComponent({
       doUnescape,
       doExample,
       onClear,
-      copyResult,
       copyInput,
       doDownload,
       onUpload,

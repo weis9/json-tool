@@ -6,7 +6,7 @@
       <button class="mini-btn" id="btnPrevMatch" @click="prevMatch" :disabled="matchCount === 0">↑</button>
       <button class="mini-btn" id="btnNextMatch" @click="nextMatch" :disabled="matchCount === 0">↓</button>
       <button class="mini-btn" id="btnCopyFormatted" @click="copyFormatted">复制</button>
-      <label class="switch" style="font-size:12px;margin-left:auto;"><input type="checkbox" v-model="state.showFormattedLineNumbers" /><span class="slider"></span>行号</label>
+      <label class="switch" style="font-size:12px;margin-left:auto;">行号<input type="checkbox" v-model="state.showFormattedLineNumbers" /><span class="slider"></span></label>
     </div>
     <pre id="formattedOutput" ref="outputEl" v-html="renderedHtml"></pre>
   </div>

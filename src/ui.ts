@@ -43,6 +43,32 @@ export function hideConfirmModal(): void {
   modalState.onConfirm = null
 }
 
+export interface FilenameModalState {
+  show: boolean
+  title: string
+  defaultName: string
+  onConfirm: ((name: string) => void) | null
+}
+
+export const filenameModalState = reactive<FilenameModalState>({
+  show: false,
+  title: '下载文件',
+  defaultName: 'data.json',
+  onConfirm: null
+})
+
+export function showFilenameModal(title: string, defaultName: string, onConfirm: (name: string) => void): void {
+  filenameModalState.title = title
+  filenameModalState.defaultName = defaultName
+  filenameModalState.onConfirm = onConfirm
+  filenameModalState.show = true
+}
+
+export function hideFilenameModal(): void {
+  filenameModalState.show = false
+  filenameModalState.onConfirm = null
+}
+
 export interface CtxMenuItem {
   label?: string
   sep?: boolean
