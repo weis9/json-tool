@@ -30,7 +30,12 @@
     </div>
   </header>
 
-  <main class="split">
+  <div class="mobile-pane-switch" role="tablist" aria-label="输入输出切换">
+    <button type="button" class="mp-btn" :class="{ active: mobilePane === 'input' }" @click="switchMobilePane('input')">输入</button>
+    <button type="button" class="mp-btn" :class="{ active: mobilePane === 'output' }" @click="switchMobilePane('output')">输出</button>
+  </div>
+
+  <main class="split" :class="'mobile-pane-' + mobilePane">
     <section class="pane input-pane" ref="inputPaneEl">
       <div class="pane-head">
         <button class="mini-btn" id="btnHistory" ref="btnHistoryEl" @click="toggleHistory">📜 历史</button>
@@ -176,6 +181,17 @@ export default defineComponent({
     const historyPanelEl = ref<InstanceType<typeof HistoryPanel> | null>(null)
     const editorEl = ref<InstanceType<typeof JsonEditor> | null>(null)
     const dragging = ref(false)
+
+    /* ---------- 移动端单面板切换 ---------- */
+    const mobilePane = ref<'input' | 'output'>('input')
+    const switchMobilePane = (pane: 'input' | 'output'): void => {
+      mobilePane.value = pane
+    }
+    watch(mobilePane, (pane) => {
+      if (pane === 'input') {
+        requestAnimationFrame(() => editorEl.value?.requestMeasure())
+      }
+    })
 
     /* ---------- 编辑器输入联动（防抖校验 + 防抖存历史） ---------- */
     /* 编辑器修改时：校验失败跳校验页，成功不跳转（保持当前页） */
@@ -365,6 +381,8 @@ export default defineComponent({
       historyPanelEl,
       editorEl,
       dragging,
+      mobilePane,
+      switchMobilePane,
       onValidate,
       onEditorPaste,
       doFormat,
